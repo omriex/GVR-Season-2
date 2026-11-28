@@ -1093,6 +1093,26 @@ const ADMIN_SPAWN_OPTIONS = [
         stats: [{ label: 'HP', value: '600' }, { label: 'Armor', value: 'Rarebot Armor' }, { label: 'Weapon', value: 'Rarebot Assault Laser' }]
     },
     {
+        id: 'rarebot4',
+        title: 'Rarebot 4.0',
+        kindLabel: 'ENEMY',
+        description: 'Armored heavy Rarebot gunner carrying a two-handed minigun that fires rapid laser rays and grapples anyone who gets close.',
+        bodyType: 'rarebot',
+        armor: 'rarebot-armor',
+        weapon: 'rarebot-minigun',
+        stats: [{ label: 'HP', value: '1200' }, { label: 'Armor', value: 'Rarebot Armor' }, { label: 'Weapon', value: 'Rarebot Minigun' }, { label: 'Damage', value: '8-14 / 50ms' }, { label: 'Ability', value: 'Grapple (135 Dmg)' }]
+    },
+    {
+        id: 'elite-rarebot',
+        title: 'Elite Rarebot',
+        kindLabel: 'ENEMY',
+        description: 'Heavy armored Elite Rarebot dual-wielding two miniguns with boosted bullet damage and close-quarters grapple.',
+        bodyType: 'rarebot',
+        armor: 'rarebot-armor',
+        weapon: 'dual-rarebot-minigun',
+        stats: [{ label: 'HP', value: '2200' }, { label: 'Armor', value: 'Rarebot Armor' }, { label: 'Weapon', value: 'Dual Minigun' }, { label: 'Damage', value: '12-21 / 35ms' }, { label: 'Ability', value: 'Grapple (135 Dmg)' }]
+    },
+    {
         id: 'rarebot-healer',
         title: 'Rarebot (Healer)',
         kindLabel: 'ENEMY',
@@ -1137,6 +1157,20 @@ const ADMIN_SPAWN_OPTIONS = [
         faction: 'rarebot',
         weapon: 'hands',
         stats: [{ label: 'HP', value: '8000' }, { label: 'Reward', value: '2200 Scraps' }, { label: 'Cap', value: '30 Rarebots' }]
+    },
+    {
+        id: 'omega-rarebot',
+        title: 'Omega Rarebot',
+        kindLabel: 'MINI BOSS',
+        description: 'Wave 20 mini-boss armored Rarebot with dual white eye laserbeams, homing Omega Balls, homing Ball Missiles, heavy hands, and 20% damage resistance.',
+        bodyType: 'omega',
+        weapon: 'hands',
+        stats: [
+            { label: 'HP', value: '8000' },
+            { label: 'Armor', value: '20% DR' },
+            { label: 'Abilities', value: 'Eye Lasers / Omega Ball / Missiles / Hands' },
+            { label: 'Reward', value: '3000 Scraps' }
+        ]
     },
     {
         id: 'mapbot',
@@ -1231,7 +1265,7 @@ const ADMIN_SPAWN_OPTIONS = [
         id: 'goodbot-dropship',
         title: 'Goodbot Dropship',
         kindLabel: 'ALLY',
-        description: 'Friendly gunship that orbits the base and keeps deploying Goodbot squads.',
+        description: 'Friendly gunship parked on the Goodbot helipad that keeps deploying Goodbot squads.',
         bodyType: 'dropship',
         faction: 'goodbot',
         weapon: 'hands',
@@ -1317,7 +1351,9 @@ function createEntityPreviewUrl(opt) {
             ? sacrificeRarebotImg
             : (opt.bodyType === 'scout'
                 ? scoutRarebotImg
-                : (opt.bodyType === 'rarebot' ? rarebotImg : goodbotImg)));
+                : (opt.bodyType === 'omega'
+                    ? omegaRarebotImg
+                    : (opt.bodyType === 'rarebot' ? rarebotImg : goodbotImg))));
     const bodySize = 36;
     const refW = (goodbotImg.complete && goodbotImg.naturalWidth > 0) ? goodbotImg.naturalWidth : 512;
     const refH = (goodbotImg.complete && goodbotImg.naturalHeight > 0) ? goodbotImg.naturalHeight : 512;
@@ -1336,11 +1372,12 @@ function createEntityPreviewUrl(opt) {
     let minY = bodyDrawY;
     let maxY = bodyDrawY + bodyDrawH;
 
-    const isDualPistol = opt.weapon === 'dual-pistol';
+    const isDualPistol = opt.weapon === 'dual-pistol' || opt.weapon === 'dual-rarebot-minigun';
     const isBeamerPreview = opt.weapon === 'goodbot-beamer';
     const isAssaultLaserPreview = opt.weapon === 'goodbot-assault-laser' || opt.weapon === 'rarebot-assault-laser';
+    const isMinigunPreview = opt.weapon === 'goodbot-minigun' || opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun';
     const isHealerPreview = opt.weapon === 'healer-gun';
-    const isRangedPreview = opt.weapon === 'pistol' || isDualPistol || opt.weapon === 'goodbot-pistol' || opt.weapon === 'goodbot-cannon' || isBeamerPreview || isAssaultLaserPreview || isHealerPreview;
+    const isRangedPreview = opt.weapon === 'pistol' || isDualPistol || opt.weapon === 'goodbot-pistol' || opt.weapon === 'goodbot-cannon' || isBeamerPreview || isAssaultLaserPreview || isMinigunPreview || isHealerPreview;
     let weaponImg = null;
     let wRect = null;
     let dualSplit = null;
@@ -1348,15 +1385,19 @@ function createEntityPreviewUrl(opt) {
     if (isRangedPreview) {
         weaponImg = isBeamerPreview
             ? goodbotBeamerImg
-            : (opt.weapon === 'goodbot-assault-laser'
-                ? goodbotAssaultLaserImg
-                : (opt.weapon === 'rarebot-assault-laser'
-                    ? rarebotAssaultLaserImg
-                    : (isHealerPreview
-                        ? rarebotHealerGunImg
-                        : (opt.weapon === 'goodbot-cannon'
-                            ? goodbotCannonImg
-                            : ((opt.weapon === 'pistol' || isDualPistol) ? rarebotPistolImg : goodbotPistolImg)))));
+            : (opt.weapon === 'goodbot-minigun'
+                ? goodbotMinigunImg
+                : ((opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun')
+                    ? rarebotMinigunImg
+                    : (opt.weapon === 'goodbot-assault-laser'
+                        ? goodbotAssaultLaserImg
+                        : (opt.weapon === 'rarebot-assault-laser'
+                            ? rarebotAssaultLaserImg
+                            : (isHealerPreview
+                                ? rarebotHealerGunImg
+                                : (opt.weapon === 'goodbot-cannon'
+                                    ? goodbotCannonImg
+                                    : ((opt.weapon === 'pistol' || opt.weapon === 'dual-pistol') ? rarebotPistolImg : goodbotPistolImg)))))));
         const wNatW = weaponImg ? weaponImg.naturalWidth : 0;
         const wNatH = weaponImg ? weaponImg.naturalHeight : 0;
         if (weaponImg && weaponImg.complete && wNatW > 0) {
@@ -1388,7 +1429,9 @@ function createEntityPreviewUrl(opt) {
             }
         }
     } else if (opt.weapon !== 'none') {
-        const handsImg = opt.bodyType === 'prototype' ? prototypeRarebotHandsImg : botHandsImg;
+        const handsImg = opt.bodyType === 'prototype'
+            ? prototypeRarebotHandsImg
+            : (opt.bodyType === 'omega' ? omegaRarebotHandsImg : botHandsImg);
         if (handsImg.complete && handsImg.naturalWidth > 0) {
             const ww = bodySize * (handsImg.naturalWidth / refW) * HANDS_SCALE;
             const wh = bodySize * (handsImg.naturalHeight / refH) * HANDS_SCALE;
@@ -1492,12 +1535,12 @@ function createEntityPreviewUrl(opt) {
     if (bodyImg.complete && bodyImg.naturalWidth > 0) {
         g.drawImage(bodyImg, bodyDrawX, bodyDrawY, bodyDrawW, bodyDrawH);
     } else {
-        g.fillStyle = opt.bodyType === 'goodbot' ? '#b833ff' : '#cc3f3f';
+        g.fillStyle = opt.bodyType === 'goodbot' ? '#b833ff' : (opt.bodyType === 'omega' ? '#e6edf5' : '#cc3f3f');
         g.fillRect(-bodySize / 2, -bodySize / 2, bodySize, bodySize);
     }
     if ((opt.armor === 'goodbot-armor' || opt.armor === 'goodbot-armor-2' || opt.armor === 'goodbot-armor-3' || opt.armor === 'goodbot-armor-4' || opt.armor === 'goodbot-armor-5' || (opt.bodyType === 'goodbot' && opt.weapon === 'goodbot-assault-laser')) && goodbotArmorImg.complete && goodbotArmorImg.naturalWidth > 0) {
         g.drawImage(goodbotArmorImg, -bodySize / 2, -bodySize / 2, bodySize, bodySize);
-    } else if ((opt.armor === 'rarebot-armor' || (opt.bodyType === 'rarebot' && opt.weapon === 'rarebot-assault-laser')) && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
+    } else if ((opt.armor === 'rarebot-armor' || (opt.bodyType === 'rarebot' && (opt.weapon === 'rarebot-assault-laser' || opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun'))) && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
         g.drawImage(rarebotArmorImg, -bodySize / 2, -bodySize / 2, bodySize, bodySize);
     }
     g.restore();
@@ -1822,6 +1865,7 @@ const ITEM_SLOT_IMAGES = {
     'goodbot-assault-laser': 'assets/Goodbot Assault Laser Slot.png',
     'goodbot-cannon': 'assets/Goodbot Cannon Slot.png',
     'goodbot-beamer': 'assets/Goodbot Beamer Slot.png',
+    'goodbot-minigun': 'assets/Goodbot Minigun Slot.png',
     'goodbot-armor': 'assets/Goodbot Armor Slot.png',
     'goodbot-armor-2': 'assets/Goodbot Armor Slot.png',
     'goodbot-armor-3': 'assets/Goodbot Armor Slot.png',
@@ -1926,6 +1970,18 @@ const SHOP_ITEMS = [
             { label: 'Damage', value: '15-21 / Beam' },
             { label: 'Cooldown', value: '0ms' },
             { label: 'Range', value: 'To Wall' }
+        ]
+    },
+    {
+        id: 'goodbot-minigun',
+        title: 'Goodbot Minigun',
+        kind: 'weapon',
+        description: 'Big heavy minigun that sprays super fast laser shots non-stop.',
+        cost: 750,
+        slotImage: ITEM_SLOT_IMAGES['goodbot-minigun'],
+        stats: [
+            { label: 'Damage', value: '13-17' },
+            { label: 'Firerate', value: '50ms' }
         ]
     },
     {
@@ -2114,6 +2170,7 @@ function getMyEquippedWeapon() {
     if (itemId === 'goodbot-assault-laser') return 'goodbot-assault-laser';
     if (itemId === 'goodbot-cannon') return 'goodbot-cannon';
     if (itemId === 'goodbot-beamer') return 'goodbot-beamer';
+    if (itemId === 'goodbot-minigun') return 'goodbot-minigun';
     return 'hands';
 }
 
@@ -2123,7 +2180,7 @@ function isRangedCrosshairActive() {
     if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput)) return false;
     if (document.body.classList.contains('touch-mode')) return false;
     const wpn = getMyEquippedWeapon();
-    return wpn === 'goodbot-pistol' || wpn === 'goodbot-assault-laser' || wpn === 'goodbot-cannon' || wpn === 'goodbot-beamer';
+    return wpn === 'goodbot-pistol' || wpn === 'goodbot-assault-laser' || wpn === 'goodbot-cannon' || wpn === 'goodbot-beamer' || wpn === 'goodbot-minigun';
 }
 
 function syncCanvasCrosshairCursor() {
@@ -2855,6 +2912,8 @@ const rarebotGrenadeImg = new Image();
 const goodbotBeamerImg = new Image();
 const goodbotAssaultLaserImg = new Image();
 const rarebotAssaultLaserImg = new Image();
+const goodbotMinigunImg = new Image();
+const rarebotMinigunImg = new Image();
 const goodbotArmorImg = new Image();
 const rarebotArmorImg = new Image();
 const rarebotHealerGunImg = new Image();
@@ -2872,6 +2931,10 @@ const mapbotChargingLaserImg = new Image();
 const mapbotRocketImg = new Image();
 const mapbotBlastImg = new Image();
 const mapbotExplosionImg = new Image();
+const omegaRarebotImg = new Image();
+const omegaRarebotHandsImg = new Image();
+const omegaEyeLaserImg = new Image();
+const omegaBallImg = new Image();
 
 let audioCtx = null;
 let soundBuffersLoaded = false;
@@ -3242,7 +3305,7 @@ function playMapbotBlasterChargeSound(id, wx, wy, durationMs = 1250) {
             const rem = durationMs - elapsed;
             if (rem <= 150) return;
             const e = serverEnemies[id];
-            if (e && (e.blasterCharge || 0) <= 0) return;
+            if (e && (e.blasterCharge || 0) <= 0 && (e.eyeLaserCharge || 0) <= 0) return;
             startPlayback(rem);
         });
         return;
@@ -3720,6 +3783,8 @@ function loadAssets() {
     goodbotBeamerImg.onload = refreshIcons;
     goodbotAssaultLaserImg.onload = refreshIcons;
     rarebotAssaultLaserImg.onload = refreshIcons;
+    goodbotMinigunImg.onload = refreshIcons;
+    rarebotMinigunImg.onload = refreshIcons;
     goodbotArmorImg.onload = refreshIcons;
     rarebotArmorImg.onload = refreshIcons;
     rarebotHealerGunImg.onload = refreshIcons;
@@ -3737,6 +3802,10 @@ function loadAssets() {
     mapbotRocketImg.onload = refreshIcons;
     mapbotBlastImg.onload = refreshIcons;
     mapbotExplosionImg.onload = refreshIcons;
+    omegaRarebotImg.onload = refreshIcons;
+    omegaRarebotHandsImg.onload = refreshIcons;
+    omegaEyeLaserImg.onload = refreshIcons;
+    omegaBallImg.onload = refreshIcons;
     goodbotImg.src = 'assets/Goodbot.png';
     rarebotImg.src = 'assets/Rarebot.png';
     prototypeRarebotImg.src = 'assets/Prototype Rarebot.png';
@@ -3750,6 +3819,8 @@ function loadAssets() {
     goodbotBeamerImg.src = 'assets/Goodbot Beamer.png';
     goodbotAssaultLaserImg.src = 'assets/Goodbot Assault Laser.png';
     rarebotAssaultLaserImg.src = 'assets/Rarebot Assault Laser.png';
+    goodbotMinigunImg.src = 'assets/Goodbot Minigun.png';
+    rarebotMinigunImg.src = 'assets/Rarebot Minigun.png';
     goodbotArmorImg.src = 'assets/Goodbot Armor.png';
     rarebotArmorImg.src = 'assets/Rarebot Armor.png';
     rarebotHealerGunImg.src = 'assets/Rarebot Healer Gun.png';
@@ -3773,6 +3844,10 @@ function loadAssets() {
     mapbotRocketImg.src = 'assets/Mapbot Rocket.png';
     mapbotBlastImg.src = 'assets/Mapbot Blast.png?v=3';
     mapbotExplosionImg.src = 'assets/Mapbot Explosion.png';
+    omegaRarebotImg.src = 'assets/Omega Rarebot.png';
+    omegaRarebotHandsImg.src = 'assets/Omega Rarebot Hands.png';
+    omegaEyeLaserImg.src = 'assets/Omega Rarebot Eye Laserbeams.png';
+    omegaBallImg.src = 'assets/Omega Rarebot Omega Ball.png';
 }
 
 function updateStatsUI() {
@@ -3808,15 +3883,16 @@ function updateBossHealthBar() {
     const activeBosses = [];
     for (const id in serverEnemies) {
         const e = serverEnemies[id];
-        if ((e.kind === 'mapbot' || e.kind === 'dropship') && (e.health || 0) > 0) {
+        if ((e.kind === 'mapbot' || e.kind === 'omega' || e.kind === 'dropship') && (e.health || 0) > 0) {
             const isMapbot = e.kind === 'mapbot';
+            const isOmega = e.kind === 'omega';
             activeBosses.push({
-                priority: isMapbot ? 0 : 1,
+                priority: isMapbot ? 0 : (isOmega ? 1 : 2),
                 id: Number(id) || 0,
                 entity: e,
                 defaultFaction: isMapbot ? 'mapbot' : 'rarebot',
-                defaultName: isMapbot ? 'Mapbot' : 'Rarebot Dropship',
-                defaultMaxHp: isMapbot ? 100000 : 8000
+                defaultName: isMapbot ? 'Mapbot' : (isOmega ? 'Omega Rarebot' : 'Rarebot Dropship'),
+                defaultMaxHp: isMapbot ? 100000 : (isOmega ? 5000 : 8000)
             });
         }
     }
@@ -3824,7 +3900,7 @@ function updateBossHealthBar() {
         const a = serverAllies[id];
         if (a.kind === 'dropship' && (a.health || 0) > 0) {
             activeBosses.push({
-                priority: 2,
+                priority: 3,
                 id: Number(id) || 0,
                 entity: a,
                 defaultFaction: 'goodbot',
@@ -3838,7 +3914,7 @@ function updateBossHealthBar() {
         for (let i = 0; i < bossBarSlots.length; i++) {
             const slot = bossBarSlots[i];
             slot.el.classList.add('hidden');
-            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss');
+            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss');
         }
         return;
     }
@@ -3850,16 +3926,18 @@ function updateBossHealthBar() {
         const slot = bossBarSlots[i];
         if (i >= shownCount) {
             slot.el.classList.add('hidden');
-            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss');
+            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss');
             continue;
         }
         const item = activeBosses[i];
         const boss = item.entity;
         const bossFaction = boss.faction || item.defaultFaction;
+        const isOmegaBoss = boss.kind === 'omega';
         slot.el.classList.remove('hidden');
-        slot.el.classList.toggle('rarebot-boss', bossFaction === 'rarebot');
-        slot.el.classList.toggle('ally-boss', bossFaction === 'goodbot');
+        slot.el.classList.toggle('rarebot-boss', bossFaction === 'rarebot' && !isOmegaBoss);
+        slot.el.classList.toggle('ally-boss', bossFaction === 'goodbot' && !isOmegaBoss);
         slot.el.classList.toggle('mapbot-boss', bossFaction === 'mapbot');
+        slot.el.classList.toggle('omega-boss', isOmegaBoss);
         if (slot.title) slot.title.textContent = boss.name || item.defaultName;
         const maxHp = Math.max(1, Math.round(boss.maxHealth || item.defaultMaxHp));
         const hp = Math.max(0, Math.min(maxHp, Math.round(boss.health || 0)));
@@ -4499,7 +4577,8 @@ function update(dt) {
     }
 
     for (const [id, proj] of serverProjectiles) {
-        if (proj.kind === 'mapbot-core-blast' || proj.variant === 'mapbot-core-blast') {
+        if (proj.kind === 'mapbot-core-blast' || proj.variant === 'mapbot-core-blast' || proj.kind === 'omega-ball' || proj.variant === 'omega-ball') {
+            const isOmegaBall = proj.kind === 'omega-ball' || proj.variant === 'omega-ball';
             if (typeof proj.tx === 'number' && typeof proj.ty === 'number') {
                 const cLerp = 1 - Math.exp(-dt * 24);
                 proj.x += (proj.tx - proj.x) * cLerp;
@@ -4525,7 +4604,9 @@ function update(dt) {
                         radius: 4 + Math.random() * 4,
                         life: 0.22 + Math.random() * 0.14,
                         age: 0,
-                        color: Math.random() < 0.5 ? '#7df9ff' : '#e27dff'
+                        color: isOmegaBall
+                            ? (Math.random() < 0.5 ? '#ffffff' : '#9be8ff')
+                            : (Math.random() < 0.5 ? '#7df9ff' : '#e27dff')
                     });
                 }
             }
@@ -4570,6 +4651,7 @@ function update(dt) {
             while (diff < -Math.PI) diff += Math.PI * 2;
             while (diff > Math.PI) diff -= Math.PI * 2;
             r.renderAngle += diff * rAngLerp;
+            r.spinAngle = (r.spinAngle || 0) + (r.parried ? 10 : 5) * dt;
             r.trailAccum = (r.trailAccum || 0) + dt;
             while (r.trailAccum >= 0.032) {
                 r.trailAccum -= 0.032;
@@ -4578,6 +4660,7 @@ function update(dt) {
                 }
                 const backAng = r.renderAngle + Math.PI * 0.5 + (Math.random() - 0.5) * 0.45;
                 const spd = 25 + Math.random() * 55;
+                const isOmegaMissile = r.variant === 'omega-ball-missile';
                 explosions.push({
                     x: r.x - Math.sin(r.renderAngle) * 14 + (Math.random() - 0.5) * 4,
                     y: r.y + Math.cos(r.renderAngle) * 14 + (Math.random() - 0.5) * 4,
@@ -4587,8 +4670,10 @@ function update(dt) {
                     life: 0.2 + Math.random() * 0.16,
                     age: 0,
                     color: r.parried
-                        ? (Math.random() < 0.5 ? '#7df9ff' : '#e27dff')
-                        : GRENADE_EXPLOSION_COLORS[Math.floor(Math.random() * GRENADE_EXPLOSION_COLORS.length)]
+                        ? (Math.random() < 0.5 ? '#7df9ff' : (isOmegaMissile ? '#ffffff' : '#e27dff'))
+                        : (isOmegaMissile
+                            ? (Math.random() < 0.6 ? '#ffffff' : '#daeaff')
+                            : GRENADE_EXPLOSION_COLORS[Math.floor(Math.random() * GRENADE_EXPLOSION_COLORS.length)])
                 });
             }
         }
@@ -5594,9 +5679,14 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
     const isGoodbotAssaultLaser = weapon === 'goodbot-assault-laser';
     const isRarebotAssaultLaser = weapon === 'rarebot-assault-laser';
     const isAssaultLaser = isGoodbotAssaultLaser || isRarebotAssaultLaser;
+    const isGoodbotMinigun = weapon === 'goodbot-minigun';
+    const isRarebotMinigun = weapon === 'rarebot-minigun';
+    const isDualMinigun = weapon === 'dual-rarebot-minigun';
+    const isMinigun = isGoodbotMinigun || isRarebotMinigun;
     const isHealer = weapon === 'healer-gun';
     const isDualPistol = weapon === 'dual-pistol';
-    const isRangedWeapon = isCannon || isBeamer || isAssaultLaser || isHealer || isDualPistol || weapon === 'goodbot-pistol' || weapon === 'pistol';
+    const isDualWeapon = isDualPistol || isDualMinigun;
+    const isRangedWeapon = isCannon || isBeamer || isAssaultLaser || isMinigun || isHealer || isDualWeapon || weapon === 'goodbot-pistol' || weapon === 'pistol';
     const sprintAnim = entityKey ? sprintAnims.get(entityKey) : null;
     const sprintBlend = sprintAnim ? sprintAnim.blend : 0;
     const sprintPhase = sprintAnim ? sprintAnim.phase : 0;
@@ -5610,15 +5700,19 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
     if (isRangedWeapon) {
         const weaponImg = isBeamer
             ? goodbotBeamerImg
-            : (isGoodbotAssaultLaser
-                ? goodbotAssaultLaserImg
-                : (isRarebotAssaultLaser
-                    ? rarebotAssaultLaserImg
-                    : (isHealer
-                        ? rarebotHealerGunImg
-                        : (isCannon
-                            ? goodbotCannonImg
-                            : ((weapon === 'pistol' || isDualPistol) ? rarebotPistolImg : goodbotPistolImg)))));
+            : (isGoodbotMinigun
+                ? goodbotMinigunImg
+                : ((isRarebotMinigun || isDualMinigun)
+                    ? rarebotMinigunImg
+                    : (isGoodbotAssaultLaser
+                        ? goodbotAssaultLaserImg
+                        : (isRarebotAssaultLaser
+                            ? rarebotAssaultLaserImg
+                            : (isHealer
+                                ? rarebotHealerGunImg
+                                : (isCannon
+                                    ? goodbotCannonImg
+                                    : ((weapon === 'pistol' || isDualPistol) ? rarebotPistolImg : goodbotPistolImg)))))));
         const fullW = weaponImg ? weaponImg.naturalWidth : 0;
         const fullH = weaponImg ? weaponImg.naturalHeight : 0;
         if (weaponImg && weaponImg.complete && fullW > 0) {
@@ -5633,7 +5727,7 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
             const bodyScale = sW / 48;
             const isLocalBeamerFiring = isBeamer && entityKey === `player:${myId}` && isBeamerActive;
 
-            if (isCannon || isBeamer || isAssaultLaser) {
+            if (isCannon || isBeamer || isAssaultLaser || isMinigun) {
                 const fullDrawW = fullW * pxScaleX;
                 const fullMip = getScaledSpriteCanvas(
                     `${weapon}_ALL`,
@@ -5678,7 +5772,7 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
             const rightDrawW = rightW * pxScaleX;
             const leftPunch = getLeftPunchOffset(entityKey, nowMs);
 
-            if (isDualPistol && rightW > 0) {
+            if (isDualWeapon && rightW > 0) {
                 const rightMip = getScaledSpriteCanvas(
                     `${weapon}_R`,
                     weaponImg,
@@ -5762,7 +5856,7 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
                 const recoil = getRecoilTransform(entityKey, nowMs);
                 const rightCarry = sprintBlend * (recoil ? 0.15 : 1);
                 const rightCarryDx = rightCarry > 0.01 ? -1.4 * rightCarry * bodyScale : 0;
-                const rightCarryDy = rightCarry > 0.01 ? (1.4 + sprintSin * (isDualPistol ? 2.1 : 1.5)) * rightCarry * bodyScale : 0;
+                const rightCarryDy = rightCarry > 0.01 ? (1.4 + sprintSin * (isDualWeapon ? 2.1 : 1.5)) * rightCarry * bodyScale : 0;
                 const rightCarryRot = rightCarry > 0.01 ? (-0.15 + sprintSin * 0.04) * rightCarry : 0;
                 const rDx = (equip ? equip.dx * bodyScale : 0) + rightCarryDx;
                 const rDy = (equip ? equip.dy * bodyScale : 0) + (recoil ? recoil.dy * bodyScale : 0) + rightCarryDy;
@@ -5792,7 +5886,9 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
         }
     }
 
-    const handsImg = spriteKind === 'prototype' ? prototypeRarebotHandsImg : botHandsImg;
+    const handsImg = spriteKind === 'prototype'
+        ? prototypeRarebotHandsImg
+        : (spriteKind === 'omega' ? omegaRarebotHandsImg : botHandsImg);
     const bodyScale = sW / 48;
     const parryMag = weapon === 'hands' ? getParryInterlockMag(entityKey, nowMs) : 0;
     const rawSwingEntry = entityKey ? swingAnims.get(entityKey) : null;
@@ -5817,7 +5913,9 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
         const rightW = handsImg.naturalWidth - splitX;
         const leftDrawW = (splitX / handsImg.naturalWidth) * hW;
         const rightDrawW = (rightW / handsImg.naturalWidth) * hW;
-        const handsKey = spriteKind === 'prototype' ? 'proto_hands' : 'bot_hands';
+        const handsKey = spriteKind === 'prototype'
+            ? 'proto_hands'
+            : (spriteKind === 'omega' ? 'omega_hands' : 'bot_hands');
         const leftMip = getScaledSpriteCanvas(
             `${handsKey}_L`,
             handsImg,
@@ -6345,7 +6443,10 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
     } else if (spriteKind === 'scout') {
         spriteImg = scoutRarebotImg;
         bodyKey = 'body_scout';
-    } else if (spriteKind === 'rarebot' || spriteKind === 'rarebot2' || spriteKind === 'rarebot3' || spriteKind === 'healer' || spriteKind === 'grenadier' || faction === 'rarebot') {
+    } else if (spriteKind === 'omega') {
+        spriteImg = omegaRarebotImg;
+        bodyKey = 'body_omega';
+    } else if (spriteKind === 'rarebot' || spriteKind === 'rarebot2' || spriteKind === 'rarebot3' || spriteKind === 'rarebot4' || spriteKind === 'elite' || spriteKind === 'healer' || spriteKind === 'grenadier' || faction === 'rarebot') {
         spriteImg = rarebotImg;
         bodyKey = 'body_rarebot';
     }
@@ -6416,7 +6517,7 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                     ctx.stroke();
                 }
             }
-        } else if ((armor === 'rarebot-armor' || spriteKind === 'rarebot3') && !isSpectator && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
+        } else if ((armor === 'rarebot-armor' || spriteKind === 'rarebot3' || spriteKind === 'rarebot4' || spriteKind === 'elite') && !isSpectator && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
             const armorMip = getScaledSpriteCanvas('armor_rarebot', rarebotArmorImg, 0, 0, rarebotArmorImg.naturalWidth, rarebotArmorImg.naturalHeight, width, height) || rarebotArmorImg;
             ctx.drawImage(armorMip, -sW / 2, -sH / 2, sW, sH);
         }
@@ -6455,7 +6556,9 @@ function drawAgonyHeadHands(x, y, sW, sH, angle, spriteKind, elapsed) {
     const tremX = Math.sin(elapsed * 0.042) * 2.1 * bodyScale * ease;
     const tremY = Math.cos(elapsed * 0.035) * 2.2 * bodyScale * ease;
     const clutchPulse = Math.sin(elapsed * 0.028) * 1.6 * bodyScale * ease;
-    const handsImg = spriteKind === 'prototype' ? prototypeRarebotHandsImg : botHandsImg;
+    const handsImg = spriteKind === 'prototype'
+        ? prototypeRarebotHandsImg
+        : (spriteKind === 'omega' ? omegaRarebotHandsImg : botHandsImg);
     const refW = goodbotImg.complete && goodbotImg.naturalWidth > 0 ? goodbotImg.naturalWidth : 512;
     const refH = goodbotImg.complete && goodbotImg.naturalHeight > 0 ? goodbotImg.naturalHeight : 512;
 
@@ -6469,7 +6572,9 @@ function drawAgonyHeadHands(x, y, sW, sH, angle, spriteKind, elapsed) {
         const rightW = handsImg.naturalWidth - splitX;
         const leftDrawW = (splitX / handsImg.naturalWidth) * hW;
         const rightDrawW = (rightW / handsImg.naturalWidth) * hW;
-        const handsKey = spriteKind === 'prototype' ? 'proto_hands' : 'bot_hands';
+        const handsKey = spriteKind === 'prototype'
+            ? 'proto_hands'
+            : (spriteKind === 'omega' ? 'omega_hands' : 'bot_hands');
         const leftMip = getScaledSpriteCanvas(
             `${handsKey}_L`,
             handsImg,
@@ -6820,6 +6925,72 @@ function render() {
             }
         }
 
+        for (const id in serverEnemies) {
+            const e = serverEnemies[id];
+            if ((e.kind || 'rarebot') !== 'omega') continue;
+            const ec = Number(e.eyeLaserCharge) || 0;
+            if (ec <= 0.005) continue;
+            const p = Math.max(0, Math.min(1, ec));
+            const ew = e.width || 48;
+            const eh = e.height || 48;
+            const eScale = e.scale || 1.18;
+            const B = ew * eScale;
+            const ocx = (e.renderX ?? e.x) + ew * 0.5;
+            const ocy = (e.renderY ?? e.y) + eh * 0.5;
+            const bodyAng = e.renderAngle ?? e.angle ?? 0;
+            const aimAng = Number.isFinite(e.eyeLaserAngle) ? e.eyeLaserAngle : bodyAng;
+            const bodyFx = Math.sin(bodyAng);
+            const bodyFy = -Math.cos(bodyAng);
+            const bodyRx = Math.cos(bodyAng);
+            const bodyRy = Math.sin(bodyAng);
+            const fwd = 0.175 * B;
+            const pulse = 0.8 + 0.2 * Math.sin(nowMs * 0.042);
+            const outerAlpha = (0.16 + 0.34 * p) * pulse;
+            const innerAlpha = (0.34 + 0.52 * p) * pulse;
+            const laserReady = omegaEyeLaserImg.complete && omegaEyeLaserImg.naturalWidth > 1;
+            const laserHalfW = laserReady ? Math.floor(omegaEyeLaserImg.naturalWidth * 0.5) : 0;
+            const eyeSides = [
+                { lat: -0.16 * B, rightHalf: false },
+                { lat: 0.16 * B, rightHalf: true }
+            ];
+            for (let si = 0; si < eyeSides.length; si++) {
+                const es = eyeSides[si];
+                const mX = ocx + bodyFx * fwd + bodyRx * es.lat;
+                const mY = ocy + bodyFy * fwd + bodyRy * es.lat;
+                const beamLen = findClientWallDistance(mX, mY, aimAng, 1050);
+                const sx1 = mX - camX;
+                const sy1 = mY - camY;
+                ctx.save();
+                ctx.translate(sx1, sy1);
+                ctx.rotate(aimAng);
+                const outerW = (14 - 4 * p) * eScale;
+                ctx.globalAlpha = outerAlpha;
+                if (laserReady) {
+                    const srcX = es.rightHalf ? laserHalfW : 0;
+                    const srcW = es.rightHalf ? (omegaEyeLaserImg.naturalWidth - laserHalfW) : laserHalfW;
+                    ctx.drawImage(omegaEyeLaserImg, srcX, 0, srcW, omegaEyeLaserImg.naturalHeight, -outerW * 0.5, -beamLen, outerW, beamLen);
+                } else {
+                    ctx.fillStyle = '#daeaff';
+                    ctx.fillRect(-outerW * 0.5, -beamLen, outerW, beamLen);
+                }
+                ctx.globalAlpha = innerAlpha;
+                ctx.fillStyle = '#ffffff';
+                const innerW = (1.6 + 2.0 * p) * eScale;
+                ctx.fillRect(-innerW * 0.5, -beamLen, innerW, beamLen);
+                ctx.globalAlpha = 0.42 + 0.52 * p;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(0, 0, (3.6 + 4.2 * p) * eScale, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(235, 246, 255, 0.88)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.arc(0, 0, (11 * (1 - p * 0.65) + 3.5) * eScale, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
         if (raycastBeams.length > 0) {
             const bulletScale = (48 / 512) * HANDS_SCALE * 1.35;
             const beamWidth = Math.max(4, 24 * bulletScale * 1.5);
@@ -6898,6 +7069,33 @@ function render() {
                     ctx.restore();
                     continue;
                 }
+                if (b.variant === 'omega-eye-laser') {
+                    const alpha = Math.min(1, Math.max(0, (1 - b.age / b.life) * 1.45));
+                    const bw = 20;
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.translate(sx1, sy1);
+                    ctx.rotate(beamAngle);
+                    ctx.imageSmoothingEnabled = true;
+                    if (omegaEyeLaserImg.complete && omegaEyeLaserImg.naturalWidth > 1) {
+                        const halfW = Math.floor(omegaEyeLaserImg.naturalWidth * 0.5);
+                        const srcX = b.side === 'right' ? halfW : 0;
+                        const srcW = b.side === 'right' ? (omegaEyeLaserImg.naturalWidth - halfW) : halfW;
+                        ctx.drawImage(omegaEyeLaserImg, srcX, 0, srcW, omegaEyeLaserImg.naturalHeight, -bw * 0.5, -beamLen, bw, beamLen);
+                    } else {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(-3.5, -beamLen, 7, beamLen);
+                    }
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(0, -beamLen, 9, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                    continue;
+                }
                 const alpha = Math.max(0, 1 - b.age / b.life);
                 const bulletImg = b.variant === 'rarebot' ? rarebotBulletImg : goodbotBulletImg;
                 ctx.save();
@@ -6940,6 +7138,30 @@ function render() {
                         ctx.fillStyle = '#f5c2ff';
                         ctx.beginPath();
                         ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                    continue;
+                }
+                if (proj.kind === 'omega-ball' || proj.variant === 'omega-ball') {
+                    if (proj.parried) continue;
+                    const pulse = 1 + 0.08 * Math.sin(nowMs * 0.026);
+                    const bSize = (proj.radius || 22) * 2.9 * pulse;
+                    ctx.save();
+                    ctx.translate(bx, by);
+                    ctx.rotate(proj.spinAngle !== undefined ? proj.spinAngle : (proj.angle || 0));
+                    ctx.imageSmoothingEnabled = true;
+                    if (omegaBallImg.complete && omegaBallImg.naturalWidth > 0) {
+                        ctx.drawImage(omegaBallImg, -bSize * 0.5, -bSize * 0.5, bSize, bSize);
+                    } else {
+                        const r = proj.radius || 22;
+                        ctx.fillStyle = '#daeaff';
+                        ctx.beginPath();
+                        ctx.arc(0, 0, r, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = '#ffffff';
+                        ctx.beginPath();
+                        ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
                         ctx.fill();
                     }
                     ctx.restore();
@@ -7042,15 +7264,33 @@ function render() {
                 if (rx < -48 || rx > camW + 48 || ry < -48 || ry > camH + 48) continue;
                 ctx.save();
                 ctx.translate(rx, ry);
-                ctx.rotate(r.renderAngle ?? r.angle ?? 0);
                 ctx.imageSmoothingEnabled = true;
-                if (mapbotRocketImg.complete && mapbotRocketImg.naturalWidth > 0) {
-                    ctx.drawImage(mapbotRocketImg, -rw * 0.5, -rh * 0.5, rw, rh);
+                if (r.variant === 'omega-ball-missile') {
+                    const pulse = 1 + 0.08 * Math.sin(nowMs * 0.028);
+                    const bSize = 30 * pulse;
+                    ctx.rotate(r.spinAngle ?? r.renderAngle ?? r.angle ?? 0);
+                    if (omegaBallImg.complete && omegaBallImg.naturalWidth > 0) {
+                        ctx.drawImage(omegaBallImg, -bSize * 0.5, -bSize * 0.5, bSize, bSize);
+                    } else {
+                        ctx.fillStyle = '#daeaff';
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = '#ffffff';
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                 } else {
-                    ctx.fillStyle = '#c84aff';
-                    ctx.beginPath();
-                    ctx.ellipse(0, 0, 5, 10, 0, 0, Math.PI * 2);
-                    ctx.fill();
+                    ctx.rotate(r.renderAngle ?? r.angle ?? 0);
+                    if (mapbotRocketImg.complete && mapbotRocketImg.naturalWidth > 0) {
+                        ctx.drawImage(mapbotRocketImg, -rw * 0.5, -rh * 0.5, rw, rh);
+                    } else {
+                        ctx.fillStyle = '#c84aff';
+                        ctx.beginPath();
+                        ctx.ellipse(0, 0, 5, 10, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                 }
                 ctx.restore();
             }
@@ -7065,33 +7305,42 @@ function render() {
                 if (sx + w.radius < -40 || sx - w.radius > camW + 40 || sy + w.radius < -40 || sy - w.radius > camH + 40) continue;
                 const p = Math.max(0, Math.min(1, w.age / w.life));
                 const isRed = w.variant === 'rarebot';
+                const isWhite = w.variant === 'omega';
                 if (w.isExplosionFlash) {
                     const r = w.radius * (0.25 + 0.75 * Math.min(1, p * 2.2));
                     const alpha = Math.max(0, 1 - p);
-                    ctx.fillStyle = isRed
-                        ? `rgba(255, 42, 42, ${(0.42 * alpha).toFixed(3)})`
-                        : `rgba(184, 51, 255, ${(0.42 * alpha).toFixed(3)})`;
+                    ctx.fillStyle = isWhite
+                        ? `rgba(255, 255, 255, ${(0.48 * alpha).toFixed(3)})`
+                        : (isRed
+                            ? `rgba(255, 42, 42, ${(0.42 * alpha).toFixed(3)})`
+                            : `rgba(184, 51, 255, ${(0.42 * alpha).toFixed(3)})`);
                     ctx.beginPath();
                     ctx.arc(sx, sy, r, 0, Math.PI * 2);
                     ctx.fill();
-                    ctx.strokeStyle = isRed
-                        ? `rgba(255, 110, 90, ${(0.85 * alpha).toFixed(3)})`
-                        : `rgba(216, 74, 255, ${(0.85 * alpha).toFixed(3)})`;
+                    ctx.strokeStyle = isWhite
+                        ? `rgba(218, 234, 255, ${(0.92 * alpha).toFixed(3)})`
+                        : (isRed
+                            ? `rgba(255, 110, 90, ${(0.85 * alpha).toFixed(3)})`
+                            : `rgba(216, 74, 255, ${(0.85 * alpha).toFixed(3)})`);
                     ctx.lineWidth = 4;
                     ctx.stroke();
                 } else {
                     const grow = Math.min(1, p / 0.22);
                     const r = w.radius * (0.2 + 0.8 * grow);
                     const fade = p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3);
-                    ctx.fillStyle = isRed
-                        ? `rgba(220, 28, 36, ${(0.5 * fade).toFixed(3)})`
-                        : `rgba(184, 51, 255, ${(0.5 * fade).toFixed(3)})`;
+                    ctx.fillStyle = isWhite
+                        ? `rgba(235, 246, 255, ${(0.5 * fade).toFixed(3)})`
+                        : (isRed
+                            ? `rgba(220, 28, 36, ${(0.5 * fade).toFixed(3)})`
+                            : `rgba(184, 51, 255, ${(0.5 * fade).toFixed(3)})`);
                     ctx.beginPath();
                     ctx.arc(sx, sy, r, 0, Math.PI * 2);
                     ctx.fill();
-                    ctx.strokeStyle = isRed
-                        ? `rgba(255, 140, 130, ${(0.75 * fade).toFixed(3)})`
-                        : `rgba(240, 170, 255, ${(0.75 * fade).toFixed(3)})`;
+                    ctx.strokeStyle = isWhite
+                        ? `rgba(255, 255, 255, ${(0.85 * fade).toFixed(3)})`
+                        : (isRed
+                            ? `rgba(255, 140, 130, ${(0.75 * fade).toFixed(3)})`
+                            : `rgba(240, 170, 255, ${(0.75 * fade).toFixed(3)})`);
                     ctx.lineWidth = 3;
                     ctx.stroke();
                 }
@@ -7213,8 +7462,8 @@ function render() {
                 }
             }
             const eWeapon = e.weapon || 'hands';
-            const eLabel = e.name || (eKind === 'grenadier' ? 'Rarebot Grenadier' : (eKind === 'sacrifice' ? 'Sacrifice Rarebot' : (eKind === 'scout' ? 'Scout Rarebot' : (eKind === 'healer' ? 'Healer Rarebot' : (eKind === 'prototype' ? 'Prototype Rarebot' : (eKind === 'rarebot3' ? 'Rarebot 3.0' : (eKind === 'rarebot2' ? 'Rarebot 2.0' : 'Rarebot')))))));
-            const defMaxH = eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255)))));
+            const eLabel = e.name || (eKind === 'omega' ? 'Omega Rarebot' : (eKind === 'grenadier' ? 'Rarebot Grenadier' : (eKind === 'sacrifice' ? 'Sacrifice Rarebot' : (eKind === 'scout' ? 'Scout Rarebot' : (eKind === 'healer' ? 'Healer Rarebot' : (eKind === 'prototype' ? 'Prototype Rarebot' : (eKind === 'elite' ? 'Elite Rarebot' : (eKind === 'rarebot4' ? 'Rarebot 4.0' : (eKind === 'rarebot3' ? 'Rarebot 3.0' : (eKind === 'rarebot2' ? 'Rarebot 2.0' : 'Rarebot'))))))))));
+            const defMaxH = eKind === 'omega' ? 8000 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255))))))));
             const defMaxE = eKind === 'prototype' ? 100 : 50;
             const bars = showBars ? {
                 health: e.health ?? defMaxH,
@@ -7222,7 +7471,7 @@ function render() {
                 energy: e.energy ?? defMaxE,
                 maxEnergy: e.maxEnergy ?? defMaxE
             } : null;
-            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, eKind !== 'sacrifice', getSwingOffset(key, nowMs), bars, eKind, eWeapon, key, nowMs, e.armor || (eKind === 'rarebot3' ? 'rarebot-armor' : null));
+            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, eKind !== 'sacrifice', getSwingOffset(key, nowMs), bars, eKind, eWeapon, key, nowMs, e.armor || ((eKind === 'rarebot3' || eKind === 'rarebot4' || eKind === 'elite') ? 'rarebot-armor' : null));
             if (!eInTree && eLabel) {
                 pendingEntityLabels.push({ x: eRX, y: eRY, sH: eh * es, label: eLabel, faction: eFaction });
             }
@@ -7489,12 +7738,15 @@ function render() {
         if (serverProjectiles.size > 0) {
             for (const [, proj] of serverProjectiles) {
                 if (!proj.parried) continue;
-                if (proj.kind !== 'mapbot-core-blast' && proj.variant !== 'mapbot-core-blast') continue;
+                const isCoreBlast = proj.kind === 'mapbot-core-blast' || proj.variant === 'mapbot-core-blast';
+                const isOmegaBall = proj.kind === 'omega-ball' || proj.variant === 'omega-ball';
+                if (!isCoreBlast && !isOmegaBall) continue;
                 const bx = proj.x - camX;
                 const by = proj.y - camY;
                 if (bx < -120 || bx > camW + 120 || by < -120 || by > camH + 120) continue;
                 const pulse = 1 + 0.08 * Math.sin(nowMs * 0.028);
-                const bSize = (proj.radius || 32) * 3.25 * pulse;
+                const baseRadius = isOmegaBall ? (proj.radius || 22) : (proj.radius || 32);
+                const bSize = baseRadius * (isOmegaBall ? 3.3 : 3.25) * pulse;
                 ctx.save();
                 ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
                 ctx.beginPath();
@@ -7504,18 +7756,19 @@ function render() {
 
                 ctx.save();
                 ctx.translate(bx, by - 14);
-                ctx.strokeStyle = 'rgba(125, 249, 255, 0.72)';
+                ctx.strokeStyle = isOmegaBall ? 'rgba(235, 246, 255, 0.85)' : 'rgba(125, 249, 255, 0.72)';
                 ctx.lineWidth = 3;
                 ctx.beginPath();
                 ctx.arc(0, 0, bSize * 0.44, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.rotate(proj.spinAngle !== undefined ? proj.spinAngle : (proj.angle || 0));
                 ctx.imageSmoothingEnabled = true;
-                if (mapbotBlastImg.complete && mapbotBlastImg.naturalWidth > 0) {
-                    ctx.drawImage(mapbotBlastImg, -bSize * 0.5, -bSize * 0.5, bSize, bSize);
+                const orbImg = isOmegaBall ? omegaBallImg : mapbotBlastImg;
+                if (orbImg.complete && orbImg.naturalWidth > 0) {
+                    ctx.drawImage(orbImg, -bSize * 0.5, -bSize * 0.5, bSize, bSize);
                 } else {
-                    const r = (proj.radius || 32) * 1.18;
-                    ctx.fillStyle = '#7df9ff';
+                    const r = baseRadius * 1.18;
+                    ctx.fillStyle = isOmegaBall ? '#ffffff' : '#7df9ff';
                     ctx.beginPath();
                     ctx.arc(0, 0, r, 0, Math.PI * 2);
                     ctx.fill();
@@ -7541,20 +7794,35 @@ function render() {
 
                 ctx.save();
                 ctx.translate(rx, ry - 12);
-                ctx.strokeStyle = 'rgba(125, 249, 255, 0.78)';
+                const isOmegaMissile = r.variant === 'omega-ball-missile';
+                ctx.strokeStyle = isOmegaMissile ? 'rgba(235, 246, 255, 0.85)' : 'rgba(125, 249, 255, 0.78)';
                 ctx.lineWidth = 2.2;
                 ctx.beginPath();
-                ctx.arc(0, 0, 14, 0, Math.PI * 2);
+                ctx.arc(0, 0, isOmegaMissile ? 16 : 14, 0, Math.PI * 2);
                 ctx.stroke();
-                ctx.rotate(r.renderAngle ?? r.angle ?? 0);
                 ctx.imageSmoothingEnabled = true;
-                if (mapbotRocketImg.complete && mapbotRocketImg.naturalWidth > 0) {
-                    ctx.drawImage(mapbotRocketImg, -rw * 0.5, -rh * 0.5, rw, rh);
+                if (isOmegaMissile) {
+                    const pulse = 1 + 0.08 * Math.sin(nowMs * 0.03);
+                    const bSize = 36 * pulse;
+                    ctx.rotate(r.spinAngle ?? r.renderAngle ?? r.angle ?? 0);
+                    if (omegaBallImg.complete && omegaBallImg.naturalWidth > 0) {
+                        ctx.drawImage(omegaBallImg, -bSize * 0.5, -bSize * 0.5, bSize, bSize);
+                    } else {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                 } else {
-                    ctx.fillStyle = '#7df9ff';
-                    ctx.beginPath();
-                    ctx.ellipse(0, 0, 6, 12, 0, 0, Math.PI * 2);
-                    ctx.fill();
+                    ctx.rotate(r.renderAngle ?? r.angle ?? 0);
+                    if (mapbotRocketImg.complete && mapbotRocketImg.naturalWidth > 0) {
+                        ctx.drawImage(mapbotRocketImg, -rw * 0.5, -rh * 0.5, rw, rh);
+                    } else {
+                        ctx.fillStyle = '#7df9ff';
+                        ctx.beginPath();
+                        ctx.ellipse(0, 0, 6, 12, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                 }
                 ctx.restore();
             }
@@ -8490,6 +8758,16 @@ async function connectToServer() {
             return;
         }
 
+        if (data.type === 'omega_eye_laser_charge') {
+            playMapbotBlasterChargeSound(data.id, Number(data.x) || 0, Number(data.y) || 0, Number(data.durationMs) || 950);
+            return;
+        }
+
+        if (data.type === 'omega_eye_laser_charge_cancel') {
+            stopMapbotBlasterChargeSound(data.id);
+            return;
+        }
+
         if (data.type === 'mapbot_heavy_claw_charge') {
             playSpatialSound('blade', Number(data.x) || 0, Number(data.y) || 0, { playbackRate: 0.72, volumeMult: 1.15 });
             return;
@@ -8657,12 +8935,13 @@ async function connectToServer() {
                 } else {
                     raycastBeams.push({
                         variant: data.variant || 'goodbot',
+                        side: data.side || null,
                         x1: bx1,
                         y1: by1,
                         x2: data.endX,
                         y2: data.endY,
                         age: 0,
-                        life: data.variant === 'mapbot-blaster' ? 0.22 : 0.14,
+                        life: data.variant === 'mapbot-blaster' ? 0.22 : (data.variant === 'omega-eye-laser' ? 0.2 : 0.14),
                         seed: 0
                     });
                 }
@@ -8697,6 +8976,15 @@ async function connectToServer() {
                     }
                     playSpatialSound('laserCannonShot', data.x, data.y);
                     addCameraShake(0.28, data.projX, data.projY);
+                } else if (data.variant === 'omega-eye-laser') {
+                    stopMapbotBlasterChargeSound(data.id);
+                    if (data.side !== 'right') {
+                        playSpatialSound('laserCannonShot', data.x, data.y, { playbackRate: 1.25 });
+                        addCameraShake(0.28, data.x, data.y);
+                    }
+                } else if (data.variant === 'omega-ball' || data.projKind === 'omega-ball') {
+                    playSpatialSound('laserCannonShot', data.x, data.y, { playbackRate: 0.78, volumeMult: 1.1 });
+                    addCameraShake(0.45, data.x, data.y);
                 } else if (data.variant === 'mapbot-core-blast' || data.projKind === 'mapbot-core-blast') {
                     playSpatialSound('mapbotCoreBlast', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.34 });
                     addCameraShake(1.0, data.x, data.y);
@@ -8784,6 +9072,40 @@ async function connectToServer() {
             });
             playSpatialSound('mapbotCoreBlast', ix, iy, { volumeMult: 2.0, playbackRate: 0.30 });
             addCameraShake(0.95, ix, iy);
+            return;
+        }
+
+        if (data.type === 'omega_ball_missile_salvo') {
+            const sx = Number(data.x) || 0;
+            const sy = Number(data.y) || 0;
+            playSpatialSound('laserCannonShot', sx, sy, { playbackRate: 1.18, volumeMult: 1.05 });
+            addCameraShake(0.32, sx, sy);
+            return;
+        }
+
+        if (data.type === 'omega_ball_impact') {
+            if (typeof data.id === 'number') {
+                serverProjectiles.delete(data.id);
+                serverRockets.delete(data.id);
+            }
+            const isMissile = data.variant === 'omega-ball-missile';
+            const ix = Number(data.x) || 0;
+            const iy = Number(data.y) || 0;
+            const iRad = Number(data.radius) || (isMissile ? 112 : 92);
+            grenadeShockwaves.push({
+                x: ix,
+                y: iy,
+                radius: iRad,
+                variant: 'omega',
+                isExplosionFlash: true,
+                age: 0,
+                life: isMissile ? 0.28 : 0.34
+            });
+            playSpatialSound('explosion', ix, iy, {
+                playbackRate: isMissile ? 1.15 : 1.05,
+                volumeMult: isMissile ? 0.92 : 1.08
+            });
+            addCameraShake(isMissile ? 0.44 : 0.65, ix, iy);
             return;
         }
 
@@ -9332,7 +9654,8 @@ async function connectToServer() {
                     const incoming = data.enemies[id];
                     const eKind = incoming.kind || 'rarebot';
                     const isMapbot = eKind === 'mapbot';
-                    const defMaxH = isMapbot ? 100000 : (eKind === 'dropship' ? 8000 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255)))))));
+                    const isOmega = eKind === 'omega';
+                    const defMaxH = isMapbot ? 100000 : (isOmega ? 8000 : (eKind === 'dropship' ? 8000 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255))))))))));
                     const defMaxE = isMapbot ? 500 : (eKind === 'prototype' ? 100 : 50);
                     const defSize = eKind === 'dropship' ? 224 : 48;
                     const eFaction = incoming.faction || (isMapbot ? 'mapbot' : 'rarebot');
@@ -9357,7 +9680,9 @@ async function connectToServer() {
                         existing.blasterCharge = Number(incoming.blasterCharge) || 0;
                         existing.blasterLeftAngle = Number.isFinite(incoming.blasterLeftAngle) ? Number(incoming.blasterLeftAngle) : existing.angle;
                         existing.blasterRightAngle = Number.isFinite(incoming.blasterRightAngle) ? Number(incoming.blasterRightAngle) : existing.angle;
-                        if (existing.blasterCharge <= 0) {
+                        existing.eyeLaserCharge = Number(incoming.eyeLaserCharge) || 0;
+                        existing.eyeLaserAngle = Number.isFinite(incoming.eyeLaserAngle) ? Number(incoming.eyeLaserAngle) : existing.angle;
+                        if (existing.blasterCharge <= 0 && existing.eyeLaserCharge <= 0) {
                             stopMapbotBlasterChargeSound(id);
                         }
                         existing.invincible = Boolean(incoming.invincible);
@@ -9395,6 +9720,8 @@ async function connectToServer() {
                             blasterCharge: Number(incoming.blasterCharge) || 0,
                             blasterLeftAngle: Number.isFinite(incoming.blasterLeftAngle) ? Number(incoming.blasterLeftAngle) : (incoming.angle || 0),
                             blasterRightAngle: Number.isFinite(incoming.blasterRightAngle) ? Number(incoming.blasterRightAngle) : (incoming.angle || 0),
+                            eyeLaserCharge: Number(incoming.eyeLaserCharge) || 0,
+                            eyeLaserAngle: Number.isFinite(incoming.eyeLaserAngle) ? Number(incoming.eyeLaserAngle) : (incoming.angle || 0),
                             invincible: Boolean(incoming.invincible),
                             speedBoost: Boolean(incoming.speedBoost),
                             jumpHeight: Number(incoming.jumpHeight) || 0,
@@ -9494,6 +9821,7 @@ async function connectToServer() {
                         existing.tx = Number(inc.x) || 0;
                         existing.ty = Number(inc.y) || 0;
                         existing.angle = Number(inc.angle) || 0;
+                        existing.variant = inc.variant || existing.variant || 'mapbot-rocket';
                         existing.parried = Boolean(inc.parried);
                         existing._seq = stateSeq;
                     } else {
@@ -9502,12 +9830,14 @@ async function connectToServer() {
                         const ra = Number(inc.angle) || 0;
                         serverRockets.set(inc.id, {
                             id: inc.id,
+                            variant: inc.variant || 'mapbot-rocket',
                             x: rx,
                             y: ry,
                             tx: rx,
                             ty: ry,
                             angle: ra,
                             renderAngle: ra,
+                            spinAngle: ra,
                             parried: Boolean(inc.parried),
                             trailAccum: 0,
                             _seq: stateSeq
@@ -9619,6 +9949,56 @@ async function connectToServer() {
             } else {
                 for (const [pid, proj] of serverProjectiles) {
                     if ((proj.kind === 'cannonball' || proj.variant === 'goodbot-cannon') && (proj.syncedFromState || proj.age > 0.25)) {
+                        serverProjectiles.delete(pid);
+                    }
+                }
+            }
+            if (Array.isArray(data.omegaBalls)) {
+                const seenOmegaIds = new Set();
+                for (let i = 0; i < data.omegaBalls.length; i++) {
+                    const inc = data.omegaBalls[i];
+                    seenOmegaIds.add(inc.id);
+                    const cx = Number(inc.x) || 0;
+                    const cy = Number(inc.y) || 0;
+                    const cvx = Number(inc.vx) || 0;
+                    const cvy = Number(inc.vy) || 0;
+                    const ca = Number(inc.angle) || 0;
+                    const existing = serverProjectiles.get(inc.id);
+                    if (existing) {
+                        existing.tx = cx;
+                        existing.ty = cy;
+                        existing.vx = cvx;
+                        existing.vy = cvy;
+                        existing.angle = ca;
+                        existing.parried = Boolean(inc.parried);
+                    } else {
+                        serverProjectiles.set(inc.id, {
+                            id: inc.id,
+                            kind: 'omega-ball',
+                            radius: 22,
+                            variant: 'omega-ball',
+                            x: cx,
+                            y: cy,
+                            tx: cx,
+                            ty: cy,
+                            vx: cvx,
+                            vy: cvy,
+                            angle: ca,
+                            spinAngle: ca,
+                            parried: Boolean(inc.parried),
+                            particleAccum: 0,
+                            age: 0
+                        });
+                    }
+                }
+                for (const [pid, proj] of serverProjectiles) {
+                    if ((proj.kind === 'omega-ball' || proj.variant === 'omega-ball') && !seenOmegaIds.has(pid)) {
+                        serverProjectiles.delete(pid);
+                    }
+                }
+            } else {
+                for (const [pid, proj] of serverProjectiles) {
+                    if (proj.kind === 'omega-ball' || proj.variant === 'omega-ball') {
                         serverProjectiles.delete(pid);
                     }
                 }
@@ -9900,6 +10280,7 @@ function triggerAttack(isHoldRepeat = false) {
     const isCannon = equippedWeapon === 'goodbot-cannon';
     const isPistol = equippedWeapon === 'goodbot-pistol';
     const isAssaultLaser = equippedWeapon === 'goodbot-assault-laser';
+    const isMinigun = equippedWeapon === 'goodbot-minigun';
     const isBeamer = equippedWeapon === 'goodbot-beamer';
     const nowMs = performance.now();
     if (myId !== null) {
@@ -9933,7 +10314,7 @@ function triggerAttack(isHoldRepeat = false) {
         return;
     }
 
-    const cooldown = isCannon ? 1008 : (isAssaultLaser ? 156 : (isPistol ? 408 : (ME.faction === 'rarebot' ? 508 : 428)));
+    const cooldown = isCannon ? 1008 : (isMinigun ? 50 : (isAssaultLaser ? 156 : (isPistol ? 408 : (ME.faction === 'rarebot' ? 508 : 428))));
     if (nowMs - lastAttackSentAt < cooldown) return;
     lastAttackSentAt = nowMs;
 
@@ -9941,7 +10322,7 @@ function triggerAttack(isHoldRepeat = false) {
     lastSentAngle = roundedAttackAngle;
     lastInputSendTime = nowMs;
 
-    if (isCannon || isPistol || isAssaultLaser) {
+    if (isCannon || isPistol || isAssaultLaser || isMinigun) {
         lastLocalShotAt = nowMs;
         recoilAnims.set(`player:${myId}`, { at: nowMs, strong: isCannon });
         playSpatialSound(isCannon ? 'laserCannonShot' : 'laserShot', ME.x + ME.width / 2, ME.y + ME.height / 2);
