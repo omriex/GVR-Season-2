@@ -465,6 +465,10 @@ canvas {
     color: #e040ff;
 }
 
+.boss-health-bar.omega-boss .boss-bar-title {
+    color: #ffffff;
+}
+
 .boss-bar-track {
     position: relative;
     width: 100%;
@@ -488,6 +492,10 @@ canvas {
 
 .boss-health-bar.mapbot-boss .boss-bar-fill {
     background-color: #a824ff;
+}
+
+.boss-health-bar.omega-boss .boss-bar-fill {
+    background-color: #e6edf5;
 }
 
 .boss-bar-value {
