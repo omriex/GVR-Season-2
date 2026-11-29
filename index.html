@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Viga&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=8">
+    <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
@@ -60,18 +60,28 @@
         </div>
 
         <div id="main-menu">
-            <h1>GVR Season 2</h1>
-            <input type="text" id="player-name-input" placeholder="ENTER NAME" maxlength="16" autocomplete="off" spellcheck="false">
-            <div id="server-select-wrap">
-                <select id="server-select" aria-label="Server">
-                    <option id="server-1-option" value="server-1" selected>Server 1 (0/5)</option>
-                </select>
-                <svg id="server-select-arrow" viewBox="0 0 16 10" width="14" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                    <polyline points="2 2 8 8 14 2"/>
-                </svg>
+            <div id="menu-backdrop-scrim" aria-hidden="true"></div>
+            <div id="menu-container">
+                <h1>GVR Season 2</h1>
+                <section id="menu-join-panel" aria-label="Deploy">
+                    <div class="menu-panel-header">
+                        <h2 class="menu-panel-title">Deploy</h2>
+                    </div>
+                    <label class="menu-field-label" for="player-name-input">Nickname</label>
+                    <input type="text" id="player-name-input" placeholder="ENTER NAME" maxlength="16" autocomplete="off" spellcheck="false">
+                    <label class="menu-field-label" for="server-select">Server</label>
+                    <div id="server-select-wrap">
+                        <select id="server-select" aria-label="Server">
+                            <option id="server-1-option" value="server-1" selected>Server 1 (0/5)</option>
+                        </select>
+                        <svg id="server-select-arrow" viewBox="0 0 16 10" width="14" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                            <polyline points="2 2 8 8 14 2"/>
+                        </svg>
+                    </div>
+                    <button id="play-btn" type="button">PLAY</button>
+                    <div id="menu-error" aria-live="polite"></div>
+                </section>
             </div>
-            <button id="play-btn">PLAY</button>
-            <div id="menu-error" aria-live="polite"></div>
         </div>
 
         <div id="game-ui">
@@ -368,6 +378,6 @@
         </div>
     </div>
 
-    <script src="game.js?v=14"></script>
+    <script src="game.js?v=17"></script>
 </body>
 </html>
