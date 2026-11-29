@@ -612,6 +612,10 @@ canvas {
     color: #f00000;
 }
 
+.entity-techbots {
+    color: #2d9cff;
+}
+
 .entity-divider {
     width: 100%;
     height: 2px;
@@ -719,6 +723,10 @@ canvas {
 
 .leaderboard-name-spectator {
     color: #ffffff;
+}
+
+.leaderboard-name-techbot {
+    color: #2d9cff;
 }
 
 .leaderboard-score {
@@ -905,6 +913,10 @@ canvas {
 
 .chat-log-name-spectator {
     color: #ffffff;
+}
+
+.chat-log-name-techbot {
+    color: #2d9cff;
 }
 
 #chat-form {
@@ -2027,6 +2039,10 @@ body.touch-mode #mobile-ability-btn.has-ability {
 
 .admin-spawn-faction-btn.mapbot {
     background-color: #8c1eff;
+}
+
+.admin-spawn-faction-btn.techbot {
+    background-color: #2678e6;
 }
 
 .admin-spawn-faction-btn:hover {
