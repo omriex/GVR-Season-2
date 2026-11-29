@@ -115,6 +115,7 @@ const adminSpawnGrid = document.getElementById('admin-spawn-grid');
 const adminItemsGrid = document.getElementById('admin-items-grid');
 const adminSpawnFactionMenu = document.getElementById('admin-spawn-faction-menu');
 const adminSpawnFactionTitle = document.getElementById('admin-spawn-faction-title');
+const adminSpawnCountInput = document.getElementById('admin-spawn-count-input');
 const adminSpawnFactionButtons = document.querySelectorAll('#admin-spawn-faction-menu .admin-spawn-faction-btn');
 const adminReviveBtn = document.getElementById('admin-revive-btn');
 const adminSkipWaveBtn = document.getElementById('admin-skip-wave-btn');
@@ -1301,7 +1302,7 @@ const ADMIN_SPAWN_OPTIONS = [
         description: 'Wave 50+ cybernetic fighter from the Techbot faction. High armor resistance, smart dodging and dropslides, parries, shoves, strong grapples, and heavy melee strikes.',
         bodyType: 'techbot',
         weapon: 'hands',
-        stats: [{ label: 'HP', value: '2500' }, { label: 'Armor', value: '30% DR' }, { label: 'Melee', value: '150-300 / Grapple 225' }, { label: 'Abilities', value: 'Parry (50%) / Shove / Grapple / Dropslide' }, { label: 'Faction', value: 'Techbot' }]
+        stats: [{ label: 'HP', value: '2500' }, { label: 'Armor', value: '30% DR / 50% KB' }, { label: 'Melee', value: '150-300 / Grapple 225' }, { label: 'Abilities', value: 'Parry (50%) / Shove / Grapple / Dropslide' }, { label: 'Faction', value: 'Techbot' }]
     }
 ];
 
@@ -1589,12 +1590,23 @@ function positionAdminSpawnFactionMenu(clientX, clientY) {
     adminSpawnFactionMenu.style.top = `${Math.round(top)}px`;
 }
 
+function getAdminSpawnCount(normalizeInput = false) {
+    if (!adminSpawnCountInput) return 1;
+    const raw = Math.floor(Number(adminSpawnCountInput.value));
+    const clamped = Number.isFinite(raw) && raw > 0 ? Math.min(100, raw) : 1;
+    if (normalizeInput) {
+        adminSpawnCountInput.value = String(clamped);
+    }
+    return clamped;
+}
+
 function openAdminSpawnFactionMenu(opt, clientX, clientY) {
     if (!adminSpawnFactionMenu || !opt) return;
     adminSpawnFactionTarget = opt;
     if (adminSpawnFactionTitle) {
         adminSpawnFactionTitle.textContent = opt.title;
     }
+    getAdminSpawnCount(true);
     adminSpawnFactionMenu.classList.add('visible');
     adminSpawnFactionMenu.setAttribute('aria-hidden', 'false');
     positionAdminSpawnFactionMenu(clientX, clientY);
@@ -1603,6 +1615,9 @@ function openAdminSpawnFactionMenu(opt, clientX, clientY) {
 function closeAdminSpawnFactionMenu() {
     if (!adminSpawnFactionMenu) return;
     adminSpawnFactionTarget = null;
+    if (adminSpawnCountInput && document.activeElement === adminSpawnCountInput) {
+        adminSpawnCountInput.blur();
+    }
     adminSpawnFactionMenu.classList.remove('visible');
     adminSpawnFactionMenu.setAttribute('aria-hidden', 'true');
 }
@@ -2204,7 +2219,7 @@ function getMyEquippedWeapon() {
 function isRangedCrosshairActive() {
     if (inMainMenu || myId === null) return false;
     if (isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return false;
-    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput)) return false;
+    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput) || (adminSpawnCountInput && document.activeElement === adminSpawnCountInput)) return false;
     if (document.body.classList.contains('touch-mode')) return false;
     const wpn = getMyEquippedWeapon();
     return wpn === 'goodbot-pistol' || wpn === 'goodbot-assault-laser' || wpn === 'goodbot-cannon' || wpn === 'goodbot-beamer' || wpn === 'goodbot-minigun';
@@ -5645,13 +5660,38 @@ function getLeftPunchOffset(entityKey, nowMs) {
     if (!entry) return null;
     const startedAt = typeof entry === 'number' ? entry : entry.at;
     const isShove = Boolean(typeof entry === 'object' && entry.shove);
-    const duration = isShove ? 230 : 240;
+    const isHeavy = Boolean(typeof entry === 'object' && entry.heavy);
+    const duration = isHeavy ? 340 : (isShove ? 230 : 240);
     const elapsed = nowMs - startedAt;
     if (elapsed < 0 || elapsed >= duration) {
         leftPunchAnims.delete(entityKey);
         return null;
     }
     const p = elapsed / duration;
+    if (isHeavy) {
+        if (p < 0.28) {
+            const t = p / 0.28;
+            const ease = 1 - Math.pow(1 - t, 3);
+            return {
+                dx: -2 + 6 * ease,
+                dy: 8 - 32 * ease,
+                rot: -0.3 + 0.74 * ease,
+                heavy: true,
+                p,
+                mag: ease
+            };
+        }
+        const t = (p - 0.28) / 0.72;
+        const rem = Math.pow(1 - t, 2);
+        return {
+            dx: 4 * rem,
+            dy: -24 * rem,
+            rot: 0.44 * rem,
+            heavy: true,
+            p,
+            mag: rem
+        };
+    }
     let mag;
     if (p < 0.28) {
         const t = p / 0.28;
@@ -5945,9 +5985,36 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
     const tickleElapsed = tickleActive ? Math.max(0, nowMs - rawSwingEntry.at) : 0;
     const tickleWave = tickleActive ? Math.sin(tickleElapsed * 0.095) : 0;
     const leftPunch = parryMag > 0.01 ? null : getLeftPunchOffset(entityKey, nowMs);
+    const enemyEntity = entityKey && entityKey.startsWith('enemy:') ? serverEnemies[entityKey.slice(6)] : null;
+    const leftHeavyCharge = (enemyEntity && spriteKind === 'techbot' && parryMag <= 0.01)
+        ? Math.max(0, Math.min(1, enemyEntity.heavyClawCharge || 0))
+        : 0;
+    const isChargingLeftHeavy = leftHeavyCharge > 0.005;
+    const leftChargeEase = isChargingLeftHeavy ? (1 - Math.pow(1 - leftHeavyCharge, 2)) : 0;
+    const leftChargePulse = isChargingLeftHeavy ? (0.72 + 0.28 * Math.sin(nowMs * 0.028)) : 0;
+    const leftChargeShakeAmp = leftHeavyCharge > 0.65 ? ((leftHeavyCharge - 0.65) / 0.35) * 2.4 * bodyScale : 0;
+    const leftChargeShakeX = leftChargeShakeAmp > 0 ? Math.sin(nowMs * 0.14) * leftChargeShakeAmp : 0;
+    const leftChargeShakeY = leftChargeShakeAmp > 0 ? Math.cos(nowMs * 0.17) * leftChargeShakeAmp : 0;
+    const leftChargeDx = isChargingLeftHeavy ? (-2.0 * leftChargeEase * bodyScale + leftChargeShakeX) : 0;
+    const leftChargeDy = isChargingLeftHeavy ? (8.0 * leftChargeEase * bodyScale + leftChargeShakeY) : 0;
+    const leftChargeRot = isChargingLeftHeavy ? (-0.3 * leftChargeEase) : 0;
+    const leftChargeScale = isChargingLeftHeavy ? (1 + 0.2 * leftChargeEase) : (leftPunch && leftPunch.heavy ? (1 + 0.24 * leftPunch.mag) : 1);
+    const leftHeavyFaction = enemyEntity ? (enemyEntity.faction || 'techbot') : 'techbot';
+    const leftGlowColor = leftHeavyFaction === 'rarebot'
+        ? 'rgba(255, 58, 58, 0.95)'
+        : (leftHeavyFaction === 'mapbot'
+            ? 'rgba(228, 76, 255, 0.95)'
+            : (leftHeavyFaction === 'goodbot' ? 'rgba(216, 92, 255, 0.95)' : 'rgba(45, 156, 255, 0.95)'));
+    const leftArcRgb = leftHeavyFaction === 'rarebot'
+        ? '255, 110, 110'
+        : (leftHeavyFaction === 'mapbot'
+            ? '242, 132, 255'
+            : (leftHeavyFaction === 'goodbot' ? '232, 132, 255' : '110, 198, 255'));
+    const leftPivotX = -sW * 0.44 * HANDS_SCALE;
+    const leftPivotY = -sH * 0.45 * HANDS_SCALE;
     const swingAtten = Math.abs(swingOffset) > 0.03 ? 0.2 : 1;
     const unarmedSprint = (parryMag > 0.01 || tickleActive) ? 0 : (sprintBlend * swingAtten);
-    const leftSprintPump = unarmedSprint * (leftPunch ? 0 : 1);
+    const leftSprintPump = unarmedSprint * ((leftPunch || isChargingLeftHeavy) ? 0 : 1);
     const leftPumpDx = parryMag > 0.01 ? (9.5 * parryMag * bodyScale) : (tickleActive ? (2.8 * tickleWave * bodyScale) : (leftSprintPump > 0.01 ? 0.7 * leftSprintPump * bodyScale : 0));
     const leftPumpDy = parryMag > 0.01 ? (-7.5 * parryMag * bodyScale) : (tickleActive ? ((-9.5 - 4.5 * tickleWave) * bodyScale) : (leftSprintPump > 0.01 ? -sprintSin * 5.0 * leftSprintPump * bodyScale : 0));
     const leftPumpRot = parryMag > 0.01 ? (0.58 * parryMag) : (tickleActive ? (-0.25 + 0.36 * tickleWave) : (leftSprintPump > 0.01 ? (0.08 + sprintSin * 0.08) * leftSprintPump : 0));
@@ -5975,15 +6042,29 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
             (splitX / refW) * 48 * HANDS_SCALE,
             (handsImg.naturalHeight / refH) * 48 * HANDS_SCALE
         ) || handsImg;
-        if (leftPunch || leftSprintPump > 0.01 || parryMag > 0.01 || tickleActive) {
+        const isHeavyPunchVisual = Boolean(leftPunch && leftPunch.heavy);
+        if (leftPunch || leftSprintPump > 0.01 || parryMag > 0.01 || tickleActive || isChargingLeftHeavy) {
             ctx.save();
-            ctx.translate((leftPunch ? (leftPunch.dx || 0) * bodyScale : 0) + leftPumpDx, (leftPunch ? leftPunch.dy * bodyScale : 0) + leftPumpDy);
-            ctx.rotate((leftPunch ? leftPunch.rot : 0) + leftPumpRot);
+            ctx.translate((leftPunch ? (leftPunch.dx || 0) * bodyScale : 0) + leftPumpDx + leftChargeDx, (leftPunch ? leftPunch.dy * bodyScale : 0) + leftPumpDy + leftChargeDy);
+            ctx.rotate((leftPunch ? leftPunch.rot : 0) + leftPumpRot + leftChargeRot);
+            if (leftChargeScale > 1.005) {
+                ctx.translate(leftPivotX, leftPivotY);
+                ctx.scale(leftChargeScale, leftChargeScale);
+                ctx.translate(-leftPivotX, -leftPivotY);
+            }
+            if (isChargingLeftHeavy) {
+                ctx.shadowColor = leftGlowColor;
+                ctx.shadowBlur = (8 + 18 * leftChargeEase * leftChargePulse) * bodyScale;
+            } else if (isHeavyPunchVisual && leftPunch.p < 0.65) {
+                ctx.shadowColor = leftGlowColor;
+                ctx.shadowBlur = 14 * leftPunch.mag * bodyScale;
+            }
             if (leftMip !== handsImg) {
                 ctx.drawImage(leftMip, -hW / 2, -hH / 2, leftDrawW, hH);
             } else {
                 ctx.drawImage(handsImg, 0, 0, splitX, handsImg.naturalHeight, -hW / 2, -hH / 2, leftDrawW, hH);
             }
+            ctx.shadowBlur = 0;
             if (weapon === 'rarebot-grenade') {
                 const rgReady = rarebotGrenadeImg.complete && rarebotGrenadeImg.naturalWidth > 0;
                 const rgRatio = rgReady ? (rarebotGrenadeImg.naturalHeight / rarebotGrenadeImg.naturalWidth) : 1.1142857;
@@ -6005,6 +6086,25 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
                 ctx.restore();
             }
             ctx.restore();
+            if (isChargingLeftHeavy) {
+                ctx.save();
+                ctx.strokeStyle = leftGlowColor;
+                ctx.globalAlpha = 0.25 + 0.55 * leftChargeEase * leftChargePulse;
+                ctx.lineWidth = Math.max(2, sW * (0.04 + 0.055 * leftChargeEase));
+                ctx.beginPath();
+                ctx.arc(leftPivotX + leftChargeDx, leftPivotY + leftChargeDy, sW * (0.24 + 0.12 * leftChargeEase), Math.PI * 0.16, Math.PI * 0.88);
+                ctx.stroke();
+                ctx.restore();
+            } else if (isHeavyPunchVisual && leftPunch.p < 0.56) {
+                const sa = Math.max(0, Math.min(1, 1 - leftPunch.p / 0.56));
+                ctx.save();
+                ctx.strokeStyle = `rgba(${leftArcRgb}, ${(0.92 * sa).toFixed(3)})`;
+                ctx.lineWidth = Math.max(2.4, sW * 0.09);
+                ctx.beginPath();
+                ctx.arc(leftPivotX + leftPunch.dx * bodyScale, leftPivotY + leftPunch.dy * bodyScale - 6 * bodyScale, sW * (0.28 + 0.2 * (1 - sa)), -Math.PI * 0.9, -Math.PI * 0.1);
+                ctx.stroke();
+                ctx.restore();
+            }
         } else {
             if (leftMip !== handsImg) {
                 ctx.drawImage(leftMip, -hW / 2, -hH / 2, leftDrawW, hH);
@@ -8748,8 +8848,13 @@ async function connectToServer() {
         if (data.type === 'left_punch') {
             const key = `${data.kind}:${data.id}`;
             const nowMs = performance.now();
-            leftPunchAnims.set(key, nowMs);
-            playSpatialSound('swing', data.x, data.y);
+            const isTechbotHeavy = data.variant === 'techbot-heavy';
+            leftPunchAnims.set(key, isTechbotHeavy ? { at: nowMs, heavy: true } : nowMs);
+            if (isTechbotHeavy) {
+                playSpatialSound('swing', data.x, data.y, { playbackRate: 0.56, volumeMult: 1.55 });
+            } else {
+                playSpatialSound('swing', data.x, data.y);
+            }
             if (ME.faction === 'goodbot' && data.kind === 'enemy') {
                 const punchedEnemy = serverEnemies[data.id];
                 if (!punchedEnemy || (punchedEnemy.faction || 'rarebot') !== ME.faction) {
@@ -8843,7 +8948,7 @@ async function connectToServer() {
             return;
         }
 
-        if (data.type === 'mapbot_heavy_claw_charge') {
+        if (data.type === 'mapbot_heavy_claw_charge' || data.type === 'techbot_heavy_charge') {
             playSpatialSound('blade', Number(data.x) || 0, Number(data.y) || 0, { playbackRate: 0.72, volumeMult: 1.15 });
             return;
         }
@@ -9356,11 +9461,26 @@ async function connectToServer() {
             const hy = typeof data.hitY === 'number' ? data.hitY : Number(data.y) || 0;
             const isEmotionalHit = data.weaponKind === 'emotional';
             const victimFaction = data.targetFaction || (data.kind === 'enemy' ? ((serverEnemies[data.id] && serverEnemies[data.id].faction) || 'rarebot') : 'goodbot');
-            if (!isEmotionalHit && (victimFaction === 'goodbot' || victimFaction === 'rarebot' || victimFaction === 'mapbot')) {
+            let atkFaction = data.attackerFaction || null;
+            if (!atkFaction) {
+                if (data.attackerKind === 'player') {
+                    if (data.attackerId === myId) atkFaction = ME.faction;
+                    else if (serverPlayers[data.attackerId]) atkFaction = serverPlayers[data.attackerId].faction;
+                } else if (data.attackerKind === 'enemy' && serverEnemies[data.attackerId]) {
+                    const ae = serverEnemies[data.attackerId];
+                    atkFaction = ae.faction || (ae.kind === 'mapbot' ? 'mapbot' : (ae.kind === 'techbot' ? 'techbot' : 'rarebot'));
+                } else if (data.attackerKind === 'ally' && serverAllies[data.attackerId]) {
+                    atkFaction = serverAllies[data.attackerId].faction || 'goodbot';
+                }
+            }
+            if (!atkFaction) {
+                atkFaction = victimFaction === 'goodbot' ? 'rarebot' : 'goodbot';
+            }
+            if (!isEmotionalHit && (atkFaction === 'goodbot' || atkFaction === 'rarebot' || atkFaction === 'techbot' || atkFaction === 'mapbot')) {
                 hitPointMarkers.push({
                     x: hx,
                     y: hy,
-                    color: victimFaction === 'goodbot' ? '#ff2a2a' : (victimFaction === 'mapbot' ? '#e040ff' : '#b833ff'),
+                    color: atkFaction === 'rarebot' ? '#ff2a2a' : (atkFaction === 'techbot' ? '#2d9cff' : (atkFaction === 'mapbot' ? '#e040ff' : '#b833ff')),
                     age: 0,
                     life: 0.6
                 });
@@ -9370,6 +9490,9 @@ async function connectToServer() {
                 if (data.weaponKind === 'mapbot-claws-heavy') {
                     playSpatialSound('hit', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.58, force: true });
                     playSpatialSound('blade', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.62, force: true });
+                } else if (data.weaponKind === 'techbot-heavy') {
+                    playSpatialSound('hit', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.55, force: true });
+                    playSpatialSound('blade', data.x, data.y, { volumeMult: 1.25, playbackRate: 0.58, force: true });
                 } else if (data.weaponKind === 'tickle') {
                     playSpatialSound('hit', data.x, data.y, { playbackRate: 1.85, volumeMult: 0.45 });
                 } else {
@@ -10345,6 +10468,9 @@ window.addEventListener('blur', () => {
     if (tokenInput && document.activeElement === tokenInput) {
         tokenInput.blur();
     }
+    if (adminSpawnCountInput && document.activeElement === adminSpawnCountInput) {
+        adminSpawnCountInput.blur();
+    }
 });
 
 function triggerAttack(isHoldRepeat = false) {
@@ -10526,7 +10652,7 @@ window.addEventListener('mousedown', (e) => {
     }
     ensureAudioContext();
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
-    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput)) return;
+    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput) || (adminSpawnCountInput && document.activeElement === adminSpawnCountInput)) return;
     if (e.target !== canvas) return;
     if (e.button === 2) {
         triggerAbility(false);
@@ -10806,16 +10932,41 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    if (adminSpawnCountInput) {
+        adminSpawnCountInput.addEventListener('focus', () => {
+            clearHeldInputs();
+            adminSpawnCountInput.select();
+        });
+        adminSpawnCountInput.addEventListener('change', () => {
+            getAdminSpawnCount(true);
+        });
+        adminSpawnCountInput.addEventListener('blur', () => {
+            getAdminSpawnCount(true);
+        });
+        adminSpawnCountInput.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') {
+                e.stopPropagation();
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                getAdminSpawnCount(true);
+                adminSpawnCountInput.blur();
+            }
+        });
+    }
+
     for (let i = 0; i < adminSpawnFactionButtons.length; i++) {
         const btn = adminSpawnFactionButtons[i];
         btn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
             if (adminSpawnFactionTarget && ws && ws.readyState === WebSocket.OPEN && isAdmin) {
+                const count = getAdminSpawnCount(true);
                 ws.send(JSON.stringify({
                     type: 'admin_spawn_entity',
                     entityType: adminSpawnFactionTarget.id,
-                    faction: btn.dataset.spawnFaction
+                    faction: btn.dataset.spawnFaction,
+                    count
                 }));
             }
         });
