@@ -8948,8 +8948,11 @@ async function connectToServer() {
             return;
         }
 
-        if (data.type === 'mapbot_heavy_claw_charge' || data.type === 'techbot_heavy_charge') {
+        if (data.type === 'mapbot_heavy_claw_charge') {
             playSpatialSound('blade', Number(data.x) || 0, Number(data.y) || 0, { playbackRate: 0.72, volumeMult: 1.15 });
+            return;
+        }
+        if (data.type === 'techbot_heavy_charge') {
             return;
         }
 
@@ -9492,7 +9495,6 @@ async function connectToServer() {
                     playSpatialSound('blade', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.62, force: true });
                 } else if (data.weaponKind === 'techbot-heavy') {
                     playSpatialSound('hit', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.55, force: true });
-                    playSpatialSound('blade', data.x, data.y, { volumeMult: 1.25, playbackRate: 0.58, force: true });
                 } else if (data.weaponKind === 'tickle') {
                     playSpatialSound('hit', data.x, data.y, { playbackRate: 1.85, volumeMult: 0.45 });
                 } else {
@@ -10378,6 +10380,10 @@ window.addEventListener('keydown', e => {
     }
     if (e.key === 'Enter' || e.key === 'NumpadEnter' || e.keyCode === 13 || e.which === 13) {
         if (inMainMenu) {
+            const activeEl = document.activeElement;
+            if (activeEl && activeEl !== playBtn && activeEl !== nameInput && (activeEl.tagName === 'BUTTON' || activeEl.tagName === 'SELECT')) {
+                return;
+            }
             if (playBtn) playBtn.click();
             return;
         }
