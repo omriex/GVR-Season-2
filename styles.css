@@ -193,8 +193,8 @@ canvas {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 20px;
+    padding: 28px 24px;
+    overflow-y: auto;
     z-index: 100;
     pointer-events: auto;
     transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
@@ -204,26 +204,84 @@ canvas {
     transform: translateY(-100%);
 }
 
+#menu-backdrop-scrim {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(0, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.62) 100%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+#menu-container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 480px;
+    margin: auto 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+}
+
 #main-menu h1 {
     color: #eee;
-    font-size: 80px;
-    margin: 0 0 40px 0;
+    font-size: 68px;
+    line-height: 1;
+    margin: 0;
     text-shadow: 4px 4px 0px #1a1a1a;
     letter-spacing: 2px;
     text-align: center;
 }
 
-#player-name-input {
-    width: 300px;
+#menu-join-panel {
+    width: 350px;
     max-width: 100%;
-    padding: 15px;
-    font-size: 20px;
+    background-color: rgba(36, 36, 36, 0.94);
+    border: 4px solid #1a1a1a;
+    border-radius: 5px;
+    padding: 18px 20px 20px 20px;
+    color: #eeeeee;
+    display: flex;
+    flex-direction: column;
+}
+
+.menu-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #1a1a1a;
+}
+
+.menu-panel-title {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.1;
+    color: #eeeeee;
+    text-shadow: 2px 2px 0px #1a1a1a;
+    letter-spacing: 0.8px;
+}
+
+.menu-field-label {
+    font-size: 13px;
+    color: #bbbbbb;
+    text-shadow: 1px 1px 0px #1a1a1a;
+    margin-bottom: 5px;
+    letter-spacing: 0.4px;
+}
+
+#player-name-input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 18px;
     background-color: #333;
     border: 4px solid #1a1a1a;
     border-radius: 4px;
     color: #eee;
     text-align: center;
-    margin-bottom: 20px;
+    margin-bottom: 12px;
     outline: none;
 }
 
@@ -233,15 +291,14 @@ canvas {
 
 #server-select-wrap {
     position: relative;
-    width: 300px;
-    max-width: 100%;
-    margin-bottom: 20px;
+    width: 100%;
+    margin-bottom: 14px;
 }
 
 #server-select {
     width: 100%;
-    padding: 15px 40px;
-    font-size: 20px;
+    padding: 12px 38px;
+    font-size: 18px;
     background-color: #333;
     border: 4px solid #1a1a1a;
     border-radius: 4px;
@@ -273,35 +330,25 @@ canvas {
 
 #server-select-arrow {
     position: absolute;
-    right: 16px;
+    right: 14px;
     top: 50%;
     transform: translateY(-50%);
     color: #eee;
     pointer-events: none;
 }
 
-#menu-error {
-    min-height: 22px;
-    max-width: 520px;
-    margin-top: 12px;
-    font-size: 16px;
-    line-height: 1.35;
-    color: #ff5c5c;
-    text-shadow: 2px 2px 0px #1a1a1a;
-    text-align: center;
-    word-break: break-word;
-}
-
 #play-btn {
-    width: 300px;
-    max-width: 100%;
-    padding: 15px;
-    font-size: 24px;
+    width: 100%;
+    padding: 13px 16px;
+    font-size: 22px;
     background-color: #4CAF50;
     border: 4px solid #1a1a1a;
     border-radius: 4px;
     color: #eee;
+    text-shadow: 2px 2px 0px #1a1a1a;
+    letter-spacing: 1px;
     cursor: pointer;
+    outline: none;
 }
 
 #play-btn:hover {
@@ -310,6 +357,23 @@ canvas {
 
 #play-btn:active {
     transform: scale(0.92);
+}
+
+#menu-error {
+    min-height: 20px;
+    margin-top: 8px;
+    font-size: 14px;
+    line-height: 1.3;
+    color: #ff5c5c;
+    text-shadow: 2px 2px 0px #1a1a1a;
+    text-align: center;
+    word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #main-menu {
+        transition: none;
+    }
 }
 
 #game-ui {
@@ -2233,6 +2297,19 @@ body.touch-mode #mobile-ability-btn.has-ability {
     transform: scale(0.92);
 }
 
+#ui-scale-layer.layout-tablet #main-menu {
+    padding: 58px 18px 20px 18px;
+}
+
+#ui-scale-layer.layout-tablet #menu-container {
+    max-width: 420px;
+    gap: 16px;
+}
+
+#ui-scale-layer.layout-tablet #main-menu h1 {
+    font-size: 52px;
+}
+
 #ui-scale-layer.layout-tablet #top-left-controls {
     top: 14px;
     left: 16px;
@@ -2382,36 +2459,49 @@ body.touch-mode #mobile-ability-btn.has-ability {
     right: 98px;
 }
 
+#ui-scale-layer.layout-mobile #main-menu {
+    padding: 52px 14px 16px 14px;
+}
+
+#ui-scale-layer.layout-mobile #menu-container {
+    max-width: 340px;
+    gap: 14px;
+}
+
 #ui-scale-layer.layout-mobile #main-menu h1 {
-    font-size: 48px;
-    margin-bottom: 24px;
+    font-size: 40px;
+}
+
+#ui-scale-layer.layout-mobile #menu-join-panel {
+    width: 100%;
+    padding: 14px 14px 16px 14px;
 }
 
 #ui-scale-layer.layout-mobile #player-name-input,
 #ui-scale-layer.layout-mobile #server-select-wrap,
 #ui-scale-layer.layout-mobile #play-btn {
-    width: 260px;
+    width: 100%;
 }
 
 #ui-scale-layer.layout-mobile #player-name-input,
 #ui-scale-layer.layout-mobile #server-select {
-    padding: 12px 34px;
-    font-size: 18px;
+    padding: 10px 32px;
+    font-size: 16px;
     margin-bottom: 0;
 }
 
 #ui-scale-layer.layout-mobile #player-name-input {
-    padding: 12px;
-    margin-bottom: 14px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
 }
 
 #ui-scale-layer.layout-mobile #server-select-wrap {
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
 #ui-scale-layer.layout-mobile #play-btn {
-    padding: 12px;
-    font-size: 20px;
+    padding: 11px;
+    font-size: 19px;
 }
 
 #ui-scale-layer.layout-mobile #top-left-controls {
@@ -2667,14 +2757,13 @@ body.touch-mode #mobile-ability-btn.has-ability {
 }
 
 #ui-scale-layer.layout-tiny #main-menu h1 {
-    font-size: 36px;
-    margin-bottom: 18px;
+    font-size: 34px;
 }
 
 #ui-scale-layer.layout-tiny #player-name-input,
 #ui-scale-layer.layout-tiny #server-select-wrap,
 #ui-scale-layer.layout-tiny #play-btn {
-    width: 220px;
+    width: 100%;
 }
 
 #ui-scale-layer.layout-tiny #stats-layer {
@@ -2818,20 +2907,31 @@ body.touch-mode #mobile-ability-btn.has-ability {
     font-size: 12px;
 }
 
+#ui-scale-layer.layout-short #main-menu {
+    padding: 46px 16px 14px 16px;
+}
+
+#ui-scale-layer.layout-short #menu-container {
+    gap: 10px;
+}
+
 #ui-scale-layer.layout-short #main-menu h1 {
     font-size: 40px;
-    margin-bottom: 14px;
+}
+
+#ui-scale-layer.layout-short #menu-join-panel {
+    padding: 12px 14px 14px 14px;
 }
 
 #ui-scale-layer.layout-short #player-name-input,
 #ui-scale-layer.layout-short #server-select-wrap {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 #ui-scale-layer.layout-short #player-name-input,
 #ui-scale-layer.layout-short #server-select,
 #ui-scale-layer.layout-short #play-btn {
-    padding: 10px 14px;
+    padding: 9px 12px;
     font-size: 16px;
 }
 
