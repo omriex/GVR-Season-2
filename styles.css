@@ -748,7 +748,8 @@ canvas {
 #player-name-input,
 #chat-input,
 #token-input,
-#admin-mod-reason-input {
+#admin-mod-reason-input,
+#admin-spawn-count-input {
     user-select: text;
     -webkit-user-select: text;
 }
@@ -2015,6 +2016,38 @@ body.touch-mode #mobile-ability-btn.has-ability {
     text-shadow: 1px 1px 0px #1a1a1a;
     letter-spacing: 0.5px;
     padding: 0 2px 2px 2px;
+}
+
+#admin-spawn-count-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 2px 4px 2px;
+}
+
+#admin-spawn-count-label {
+    font-size: 13px;
+    color: #d4d4d4;
+    text-shadow: 1px 1px 0px #1a1a1a;
+    letter-spacing: 0.4px;
+}
+
+#admin-spawn-count-input {
+    width: 72px;
+    padding: 5px 8px;
+    font-size: 14px;
+    background-color: #181818;
+    border: 3px solid #1a1a1a;
+    border-radius: 4px;
+    color: #eeeeee;
+    outline: none;
+    text-align: center;
+    pointer-events: auto;
+}
+
+#admin-spawn-count-input:focus {
+    border-color: #666666;
 }
 
 .admin-spawn-faction-btn {
