@@ -32,6 +32,7 @@ const bossBarSlots = Array.from(document.querySelectorAll('#boss-bars-container 
 }));
 const goodbotsCount = document.getElementById('goodbots-count');
 const rarebotsCount = document.getElementById('rarebots-count');
+const techbotsCount = document.getElementById('techbots-count');
 const waveCount = document.getElementById('wave-count');
 const leaderboardHeader = document.getElementById('leaderboard-header');
 const leaderboardTabs = document.getElementById('leaderboard-tabs');
@@ -182,6 +183,7 @@ let serverPlayers = {};
 let serverEnemies = {};
 let serverAllies = {};
 let stateSeq = 0;
+let currentWaveNumber = 0;
 const lbBuf = [];
 const emptyChats = [];
 let pendingJoinName = null;
@@ -579,10 +581,12 @@ function returnToMainMenu() {
     closeAdminSpawnFactionMenu();
     closeAdminPanel();
     setMapExpanded(false);
+    currentWaveNumber = 0;
     applyGameStateUI({
         phase: 'waiting',
         goodbots: 0,
         rarebots: 0,
+        techbots: 0,
         allyCount: 0,
         maxAllies: 8,
         wave: 0,
@@ -1106,11 +1110,21 @@ const ADMIN_SPAWN_OPTIONS = [
         id: 'elite-rarebot',
         title: 'Elite Rarebot',
         kindLabel: 'ENEMY',
-        description: 'Heavy armored Elite Rarebot dual-wielding two miniguns with boosted bullet damage and close-quarters grapple.',
+        description: 'Heavy armored Elite Rarebot dual-wielding two miniguns with boosted bullet damage, rarebot grenades, and close-quarters grapple.',
         bodyType: 'rarebot',
         armor: 'rarebot-armor',
         weapon: 'dual-rarebot-minigun',
-        stats: [{ label: 'HP', value: '2200' }, { label: 'Armor', value: 'Rarebot Armor' }, { label: 'Weapon', value: 'Dual Minigun' }, { label: 'Damage', value: '12-21 / 35ms' }, { label: 'Ability', value: 'Grapple (135 Dmg)' }]
+        stats: [{ label: 'HP', value: '2200' }, { label: 'Armor', value: 'Rarebot Armor' }, { label: 'Weapon', value: 'Dual Minigun' }, { label: 'Damage', value: '12-21 / 35ms' }, { label: 'Ability', value: 'Grenade & Grapple' }]
+    },
+    {
+        id: 'elite2-rarebot',
+        title: 'Elite Rarebot 2.0',
+        kindLabel: 'ENEMY',
+        description: 'Fast tactical Rarebot wearing Rarebot Armor with a red Rarebot Beamer, dropslide, smart cover AI, and double grenade throws.',
+        bodyType: 'rarebot',
+        armor: 'rarebot-armor',
+        weapon: 'rarebot-beamer',
+        stats: [{ label: 'HP', value: '2500' }, { label: 'Armor', value: 'Rarebot Armor' }, { label: 'Weapon', value: 'Rarebot Beamer' }, { label: 'Damage', value: '30-50 / 135ms' }, { label: 'Ability', value: 'Double Grenade & Dropslide' }]
     },
     {
         id: 'rarebot-healer',
@@ -1279,6 +1293,15 @@ const ADMIN_SPAWN_OPTIONS = [
         bodyType: 'prototype',
         weapon: 'hands',
         stats: [{ label: 'HP', value: '120' }, { label: 'Team', value: 'Rarebot' }]
+    },
+    {
+        id: 'techbot',
+        title: 'Techbot',
+        kindLabel: 'TECHBOT',
+        description: 'Wave 50+ cybernetic fighter from the Techbot faction. High armor resistance, smart dodging and dropslides, parries, shoves, strong grapples, and heavy melee strikes.',
+        bodyType: 'techbot',
+        weapon: 'hands',
+        stats: [{ label: 'HP', value: '2500' }, { label: 'Armor', value: '30% DR' }, { label: 'Melee', value: '150-300 / Grapple 225' }, { label: 'Abilities', value: 'Parry (50%) / Shove / Grapple / Dropslide' }, { label: 'Faction', value: 'Techbot' }]
     }
 ];
 
@@ -1353,7 +1376,9 @@ function createEntityPreviewUrl(opt) {
                 ? scoutRarebotImg
                 : (opt.bodyType === 'omega'
                     ? omegaRarebotImg
-                    : (opt.bodyType === 'rarebot' ? rarebotImg : goodbotImg))));
+                    : (opt.bodyType === 'techbot'
+                        ? techbotImg
+                        : (opt.bodyType === 'rarebot' ? rarebotImg : goodbotImg)))));
     const bodySize = 36;
     const refW = (goodbotImg.complete && goodbotImg.naturalWidth > 0) ? goodbotImg.naturalWidth : 512;
     const refH = (goodbotImg.complete && goodbotImg.naturalHeight > 0) ? goodbotImg.naturalHeight : 512;
@@ -1373,7 +1398,7 @@ function createEntityPreviewUrl(opt) {
     let maxY = bodyDrawY + bodyDrawH;
 
     const isDualPistol = opt.weapon === 'dual-pistol' || opt.weapon === 'dual-rarebot-minigun';
-    const isBeamerPreview = opt.weapon === 'goodbot-beamer';
+    const isBeamerPreview = opt.weapon === 'goodbot-beamer' || opt.weapon === 'rarebot-beamer';
     const isAssaultLaserPreview = opt.weapon === 'goodbot-assault-laser' || opt.weapon === 'rarebot-assault-laser';
     const isMinigunPreview = opt.weapon === 'goodbot-minigun' || opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun';
     const isHealerPreview = opt.weapon === 'healer-gun';
@@ -1383,21 +1408,23 @@ function createEntityPreviewUrl(opt) {
     let dualSplit = null;
     let heldGrenadeRect = null;
     if (isRangedPreview) {
-        weaponImg = isBeamerPreview
-            ? goodbotBeamerImg
-            : (opt.weapon === 'goodbot-minigun'
-                ? goodbotMinigunImg
-                : ((opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun')
-                    ? rarebotMinigunImg
-                    : (opt.weapon === 'goodbot-assault-laser'
-                        ? goodbotAssaultLaserImg
-                        : (opt.weapon === 'rarebot-assault-laser'
-                            ? rarebotAssaultLaserImg
-                            : (isHealerPreview
-                                ? rarebotHealerGunImg
-                                : (opt.weapon === 'goodbot-cannon'
-                                    ? goodbotCannonImg
-                                    : ((opt.weapon === 'pistol' || opt.weapon === 'dual-pistol') ? rarebotPistolImg : goodbotPistolImg)))))));
+        weaponImg = opt.weapon === 'rarebot-beamer'
+            ? rarebotBeamerImg
+            : (opt.weapon === 'goodbot-beamer'
+                ? goodbotBeamerImg
+                : (opt.weapon === 'goodbot-minigun'
+                    ? goodbotMinigunImg
+                    : ((opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun')
+                        ? rarebotMinigunImg
+                        : (opt.weapon === 'goodbot-assault-laser'
+                            ? goodbotAssaultLaserImg
+                            : (opt.weapon === 'rarebot-assault-laser'
+                                ? rarebotAssaultLaserImg
+                                : (isHealerPreview
+                                    ? rarebotHealerGunImg
+                                    : (opt.weapon === 'goodbot-cannon'
+                                        ? goodbotCannonImg
+                                        : ((opt.weapon === 'pistol' || opt.weapon === 'dual-pistol') ? rarebotPistolImg : goodbotPistolImg))))))));
         const wNatW = weaponImg ? weaponImg.naturalWidth : 0;
         const wNatH = weaponImg ? weaponImg.naturalHeight : 0;
         if (weaponImg && weaponImg.complete && wNatW > 0) {
@@ -1535,12 +1562,12 @@ function createEntityPreviewUrl(opt) {
     if (bodyImg.complete && bodyImg.naturalWidth > 0) {
         g.drawImage(bodyImg, bodyDrawX, bodyDrawY, bodyDrawW, bodyDrawH);
     } else {
-        g.fillStyle = opt.bodyType === 'goodbot' ? '#b833ff' : (opt.bodyType === 'omega' ? '#e6edf5' : '#cc3f3f');
+        g.fillStyle = opt.bodyType === 'goodbot' ? '#b833ff' : (opt.bodyType === 'techbot' ? '#2d9cff' : (opt.bodyType === 'omega' ? '#e6edf5' : '#cc3f3f'));
         g.fillRect(-bodySize / 2, -bodySize / 2, bodySize, bodySize);
     }
     if ((opt.armor === 'goodbot-armor' || opt.armor === 'goodbot-armor-2' || opt.armor === 'goodbot-armor-3' || opt.armor === 'goodbot-armor-4' || opt.armor === 'goodbot-armor-5' || (opt.bodyType === 'goodbot' && opt.weapon === 'goodbot-assault-laser')) && goodbotArmorImg.complete && goodbotArmorImg.naturalWidth > 0) {
         g.drawImage(goodbotArmorImg, -bodySize / 2, -bodySize / 2, bodySize, bodySize);
-    } else if ((opt.armor === 'rarebot-armor' || (opt.bodyType === 'rarebot' && (opt.weapon === 'rarebot-assault-laser' || opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun'))) && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
+    } else if ((opt.armor === 'rarebot-armor' || (opt.bodyType === 'rarebot' && (opt.weapon === 'rarebot-assault-laser' || opt.weapon === 'rarebot-minigun' || opt.weapon === 'dual-rarebot-minigun' || opt.weapon === 'rarebot-beamer'))) && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
         g.drawImage(rarebotArmorImg, -bodySize / 2, -bodySize / 2, bodySize, bodySize);
     }
     g.restore();
@@ -2910,6 +2937,7 @@ const rarebotHealBulletImg = new Image();
 const goodbotGrenadeImg = new Image();
 const rarebotGrenadeImg = new Image();
 const goodbotBeamerImg = new Image();
+const rarebotBeamerImg = new Image();
 const goodbotAssaultLaserImg = new Image();
 const rarebotAssaultLaserImg = new Image();
 const goodbotMinigunImg = new Image();
@@ -2935,6 +2963,7 @@ const omegaRarebotImg = new Image();
 const omegaRarebotHandsImg = new Image();
 const omegaEyeLaserImg = new Image();
 const omegaBallImg = new Image();
+const techbotImg = new Image();
 
 let audioCtx = null;
 let soundBuffersLoaded = false;
@@ -3781,6 +3810,7 @@ function loadAssets() {
     goodbotCannonImg.onload = refreshIcons;
     rarebotPistolImg.onload = refreshIcons;
     goodbotBeamerImg.onload = refreshIcons;
+    rarebotBeamerImg.onload = refreshIcons;
     goodbotAssaultLaserImg.onload = refreshIcons;
     rarebotAssaultLaserImg.onload = refreshIcons;
     goodbotMinigunImg.onload = refreshIcons;
@@ -3806,6 +3836,7 @@ function loadAssets() {
     omegaRarebotHandsImg.onload = refreshIcons;
     omegaEyeLaserImg.onload = refreshIcons;
     omegaBallImg.onload = refreshIcons;
+    techbotImg.onload = refreshIcons;
     goodbotImg.src = 'assets/Goodbot.png';
     rarebotImg.src = 'assets/Rarebot.png';
     prototypeRarebotImg.src = 'assets/Prototype Rarebot.png';
@@ -3817,6 +3848,7 @@ function loadAssets() {
     goodbotCannonImg.src = 'assets/Goodbot Cannon.png';
     rarebotPistolImg.src = 'assets/Rarebot Pistol.png';
     goodbotBeamerImg.src = 'assets/Goodbot Beamer.png';
+    rarebotBeamerImg.src = 'assets/Rarebot Beamer.png';
     goodbotAssaultLaserImg.src = 'assets/Goodbot Assault Laser.png';
     rarebotAssaultLaserImg.src = 'assets/Rarebot Assault Laser.png';
     goodbotMinigunImg.src = 'assets/Goodbot Minigun.png';
@@ -3848,6 +3880,7 @@ function loadAssets() {
     omegaRarebotHandsImg.src = 'assets/Omega Rarebot Hands.png';
     omegaEyeLaserImg.src = 'assets/Omega Rarebot Eye Laserbeams.png';
     omegaBallImg.src = 'assets/Omega Rarebot Omega Ball.png';
+    techbotImg.src = 'assets/Techbot.png';
 }
 
 function updateStatsUI() {
@@ -3892,7 +3925,7 @@ function updateBossHealthBar() {
                 entity: e,
                 defaultFaction: isMapbot ? 'mapbot' : 'rarebot',
                 defaultName: isMapbot ? 'Mapbot' : (isOmega ? 'Omega Rarebot' : 'Rarebot Dropship'),
-                defaultMaxHp: isMapbot ? 100000 : (isOmega ? 5000 : 8000)
+                defaultMaxHp: isMapbot ? 100000 : (isOmega ? 8000 : 8000)
             });
         }
     }
@@ -3961,8 +3994,14 @@ function applyGameStateUI(state) {
     if (rarebotsCount && typeof state.rarebots === 'number') {
         rarebotsCount.textContent = String(Math.max(0, Math.floor(state.rarebots)));
     }
+    if (techbotsCount && typeof state.techbots === 'number') {
+        techbotsCount.textContent = String(Math.max(0, Math.floor(state.techbots)));
+    }
     if (waveCount && typeof state.wave === 'number') {
-        waveCount.textContent = String(Math.max(0, Math.floor(state.wave)));
+        currentWaveNumber = Math.max(0, Math.floor(state.wave));
+        waveCount.textContent = String(currentWaveNumber);
+    } else if (typeof state.wave === 'number' && isFinite(state.wave)) {
+        currentWaveNumber = Math.max(0, Math.floor(state.wave));
     }
 
     if (typeof state.regionError === 'string' && state.regionError) {
@@ -4092,6 +4131,7 @@ function updateLeaderboard(entries) {
         const nameEl = document.createElement('span');
         let factionClass = '';
         if (entry.faction === 'rarebot') factionClass = ' leaderboard-name-rarebot';
+        else if (entry.faction === 'techbot') factionClass = ' leaderboard-name-techbot';
         else if (entry.faction === 'spectator') factionClass = ' leaderboard-name-spectator';
         nameEl.className = 'leaderboard-name' + factionClass;
         nameEl.textContent = formatDisplayName(entry.name, Boolean(entry.isAdmin));
@@ -4110,6 +4150,7 @@ function appendChatLog(name, text, faction = 'goodbot', isAdminFlag = false) {
     const nameEl = document.createElement('span');
     let factionClass = '';
     if (faction === 'rarebot') factionClass = ' chat-log-name-rarebot';
+    else if (faction === 'techbot') factionClass = ' chat-log-name-techbot';
     else if (faction === 'spectator') factionClass = ' chat-log-name-spectator';
     nameEl.className = 'chat-log-name' + factionClass;
     nameEl.textContent = formatDisplayName(name, Boolean(isAdminFlag));
@@ -5016,8 +5057,8 @@ function spawnGrenadeExplosionParticles(wx, wy, radius = 192, variant = 'goodbot
 }
 
 function spawnBulletWallParticles(wx, wy, variant) {
-    const palette = variant === 'rarebot' ? RAREBOT_BULLET_EXPLOSION_COLORS : GOODBOT_BULLET_EXPLOSION_COLORS;
-    const count = variant === 'goodbot-beamer' ? 4 : 12;
+    const palette = (variant === 'rarebot' || variant === 'rarebot-beamer') ? RAREBOT_BULLET_EXPLOSION_COLORS : GOODBOT_BULLET_EXPLOSION_COLORS;
+    const count = (variant === 'goodbot-beamer' || variant === 'rarebot-beamer') ? 4 : 12;
     for (let i = 0; i < count; i++) {
         if (explosions.length >= MAX_EXPLOSION_PARTICLES) {
             explosions.shift();
@@ -5357,6 +5398,7 @@ function getLabelSprite(label, faction) {
     cctx.lineWidth = 3;
     cctx.strokeStyle = 'rgba(0,0,0,0.85)';
     if (faction === 'rarebot') cctx.fillStyle = '#f00000';
+    else if (faction === 'techbot') cctx.fillStyle = '#2d9cff';
     else if (faction === 'mapbot') cctx.fillStyle = '#e040ff';
     else if (faction === 'spectator') cctx.fillStyle = '#ffffff';
     else cctx.fillStyle = '#d84aff';
@@ -5675,7 +5717,9 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
     ctx.save();
     ctx.translate(x, y);
     const isCannon = weapon === 'goodbot-cannon';
-    const isBeamer = weapon === 'goodbot-beamer';
+    const isGoodbotBeamer = weapon === 'goodbot-beamer';
+    const isRarebotBeamer = weapon === 'rarebot-beamer';
+    const isBeamer = isGoodbotBeamer || isRarebotBeamer;
     const isGoodbotAssaultLaser = weapon === 'goodbot-assault-laser';
     const isRarebotAssaultLaser = weapon === 'rarebot-assault-laser';
     const isAssaultLaser = isGoodbotAssaultLaser || isRarebotAssaultLaser;
@@ -5698,21 +5742,23 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
     const refH = goodbotImg.complete && goodbotImg.naturalHeight > 0 ? goodbotImg.naturalHeight : 512;
 
     if (isRangedWeapon) {
-        const weaponImg = isBeamer
-            ? goodbotBeamerImg
-            : (isGoodbotMinigun
-                ? goodbotMinigunImg
-                : ((isRarebotMinigun || isDualMinigun)
-                    ? rarebotMinigunImg
-                    : (isGoodbotAssaultLaser
-                        ? goodbotAssaultLaserImg
-                        : (isRarebotAssaultLaser
-                            ? rarebotAssaultLaserImg
-                            : (isHealer
-                                ? rarebotHealerGunImg
-                                : (isCannon
-                                    ? goodbotCannonImg
-                                    : ((weapon === 'pistol' || isDualPistol) ? rarebotPistolImg : goodbotPistolImg)))))));
+        const weaponImg = isRarebotBeamer
+            ? rarebotBeamerImg
+            : (isGoodbotBeamer
+                ? goodbotBeamerImg
+                : (isGoodbotMinigun
+                    ? goodbotMinigunImg
+                    : ((isRarebotMinigun || isDualMinigun)
+                        ? rarebotMinigunImg
+                        : (isGoodbotAssaultLaser
+                            ? goodbotAssaultLaserImg
+                            : (isRarebotAssaultLaser
+                                ? rarebotAssaultLaserImg
+                                : (isHealer
+                                    ? rarebotHealerGunImg
+                                    : (isCannon
+                                        ? goodbotCannonImg
+                                        : ((weapon === 'pistol' || isDualPistol) ? rarebotPistolImg : goodbotPistolImg))))))));
         const fullW = weaponImg ? weaponImg.naturalWidth : 0;
         const fullH = weaponImg ? weaponImg.naturalHeight : 0;
         if (weaponImg && weaponImg.complete && fullW > 0) {
@@ -6043,18 +6089,20 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
     ctx.restore();
 }
 
-let beamerBeamAssetsCache = null;
+let beamerPurpleAssetsCache = null;
+let beamerRedAssetsCache = null;
 
-function getBeamerBeamAssets() {
-    if (beamerBeamAssetsCache) return beamerBeamAssetsCache;
+function getBeamerBeamAssets(isRarebot = false) {
+    if (isRarebot && beamerRedAssetsCache) return beamerRedAssetsCache;
+    if (!isRarebot && beamerPurpleAssetsCache) return beamerPurpleAssetsCache;
 
     const strip = document.createElement('canvas');
     strip.width = 36;
     strip.height = 64;
     const sCtx = strip.getContext('2d');
-    sCtx.fillStyle = 'rgba(184, 51, 255, 0.32)';
+    sCtx.fillStyle = isRarebot ? 'rgba(224, 20, 20, 0.32)' : 'rgba(184, 51, 255, 0.32)';
     sCtx.fillRect(4, 0, 28, 64);
-    sCtx.fillStyle = 'rgba(216, 74, 255, 0.85)';
+    sCtx.fillStyle = isRarebot ? 'rgba(255, 59, 59, 0.85)' : 'rgba(216, 74, 255, 0.85)';
     sCtx.fillRect(11, 0, 14, 64);
     sCtx.fillStyle = '#ffffff';
     sCtx.fillRect(15.25, 0, 5.5, 64);
@@ -6063,7 +6111,7 @@ function getBeamerBeamAssets() {
     startGlow.width = 28;
     startGlow.height = 28;
     const sgCtx = startGlow.getContext('2d');
-    sgCtx.fillStyle = '#f0aaff';
+    sgCtx.fillStyle = isRarebot ? '#ff9e9e' : '#f0aaff';
     sgCtx.beginPath();
     sgCtx.arc(14, 14, 10.5, 0, Math.PI * 2);
     sgCtx.fill();
@@ -6076,7 +6124,7 @@ function getBeamerBeamAssets() {
     endGlow.width = 44;
     endGlow.height = 44;
     const egCtx = endGlow.getContext('2d');
-    egCtx.fillStyle = 'rgba(216, 74, 255, 0.6)';
+    egCtx.fillStyle = isRarebot ? 'rgba(255, 59, 59, 0.6)' : 'rgba(216, 74, 255, 0.6)';
     egCtx.beginPath();
     egCtx.arc(22, 22, 16.5, 0, Math.PI * 2);
     egCtx.fill();
@@ -6085,8 +6133,10 @@ function getBeamerBeamAssets() {
     egCtx.arc(22, 22, 7.5, 0, Math.PI * 2);
     egCtx.fill();
 
-    beamerBeamAssetsCache = { strip, startGlow, endGlow };
-    return beamerBeamAssetsCache;
+    const bundle = { strip, startGlow, endGlow };
+    if (isRarebot) beamerRedAssetsCache = bundle;
+    else beamerPurpleAssetsCache = bundle;
+    return bundle;
 }
 
 const pendingEntityLabels = [];
@@ -6446,7 +6496,10 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
     } else if (spriteKind === 'omega') {
         spriteImg = omegaRarebotImg;
         bodyKey = 'body_omega';
-    } else if (spriteKind === 'rarebot' || spriteKind === 'rarebot2' || spriteKind === 'rarebot3' || spriteKind === 'rarebot4' || spriteKind === 'elite' || spriteKind === 'healer' || spriteKind === 'grenadier' || faction === 'rarebot') {
+    } else if (spriteKind === 'techbot' || faction === 'techbot') {
+        spriteImg = techbotImg;
+        bodyKey = 'body_techbot';
+    } else if (spriteKind === 'rarebot' || spriteKind === 'rarebot2' || spriteKind === 'rarebot3' || spriteKind === 'rarebot4' || spriteKind === 'elite' || spriteKind === 'elite2' || spriteKind === 'healer' || spriteKind === 'grenadier' || faction === 'rarebot') {
         spriteImg = rarebotImg;
         bodyKey = 'body_rarebot';
     }
@@ -6517,7 +6570,7 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                     ctx.stroke();
                 }
             }
-        } else if ((armor === 'rarebot-armor' || spriteKind === 'rarebot3' || spriteKind === 'rarebot4' || spriteKind === 'elite') && !isSpectator && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
+        } else if ((armor === 'rarebot-armor' || spriteKind === 'rarebot3' || spriteKind === 'rarebot4' || spriteKind === 'elite' || spriteKind === 'elite2') && !isSpectator && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
             const armorMip = getScaledSpriteCanvas('armor_rarebot', rarebotArmorImg, 0, 0, rarebotArmorImg.naturalWidth, rarebotArmorImg.naturalHeight, width, height) || rarebotArmorImg;
             ctx.drawImage(armorMip, -sW / 2, -sH / 2, sW, sH);
         }
@@ -6802,6 +6855,17 @@ function render() {
         }
     }
 
+    if (currentWaveNumber >= 50) {
+        const mapScreenX = Math.max(0, -camX * vs);
+        const mapScreenY = Math.max(0, -camY * vs);
+        const mapScreenRight = Math.min(canvas.width, (mapW - camX) * vs);
+        const mapScreenBottom = Math.min(canvas.height, (mapH - camY) * vs);
+        if (mapScreenRight > mapScreenX && mapScreenBottom > mapScreenY) {
+            ctx.fillStyle = 'rgba(35, 110, 255, 0.10)';
+            ctx.fillRect(mapScreenX, mapScreenY, mapScreenRight - mapScreenX, mapScreenBottom - mapScreenY);
+        }
+    }
+
     ctx.scale(vs, vs);
     ctx.imageSmoothingEnabled = false;
 
@@ -6994,7 +7058,8 @@ function render() {
         if (raycastBeams.length > 0) {
             const bulletScale = (48 / 512) * HANDS_SCALE * 1.35;
             const beamWidth = Math.max(4, 24 * bulletScale * 1.5);
-            const beamerAssets = getBeamerBeamAssets();
+            const beamerAssets = getBeamerBeamAssets(false);
+            const rarebotBeamerAssets = getBeamerBeamAssets(true);
             for (let i = 0; i < raycastBeams.length; i++) {
                 const b = raycastBeams[i];
                 const sx1 = b.x1 - camX;
@@ -7011,7 +7076,9 @@ function render() {
                 const beamLen = Math.hypot(dx, dy);
                 if (beamLen < 2) continue;
                 const beamAngle = Math.atan2(dy, dx) + Math.PI / 2;
-                if (b.variant === 'goodbot-beamer') {
+                if (b.variant === 'goodbot-beamer' || b.variant === 'rarebot-beamer') {
+                    const isRareBeamer = b.variant === 'rarebot-beamer';
+                    const activeBeamerAssets = isRareBeamer ? rarebotBeamerAssets : beamerAssets;
                     const alpha = Math.min(1, Math.max(0, (1 - b.age / b.life) * 1.4));
                     const seed = b.seed || 0;
                     const pulse = Math.sin(nowMs * 0.032 + seed);
@@ -7024,9 +7091,9 @@ function render() {
                     ctx.translate(sx1, sy1);
                     ctx.rotate(beamAngle);
                     ctx.imageSmoothingEnabled = true;
-                    ctx.drawImage(beamerAssets.strip, 0, 0, 36, 64, -stripHalfW, -beamLen, stripHalfW * 2, beamLen);
+                    ctx.drawImage(activeBeamerAssets.strip, 0, 0, 36, 64, -stripHalfW, -beamLen, stripHalfW * 2, beamLen);
 
-                    ctx.strokeStyle = '#f5c2ff';
+                    ctx.strokeStyle = isRareBeamer ? '#ff9e9e' : '#f5c2ff';
                     ctx.lineWidth = 2;
                     ctx.beginPath();
                     ctx.moveTo(0, 0);
@@ -7040,8 +7107,8 @@ function render() {
                     ctx.lineTo(0, -beamLen);
                     ctx.stroke();
 
-                    ctx.drawImage(beamerAssets.startGlow, -startSize * 0.5, -startSize * 0.5, startSize, startSize);
-                    ctx.drawImage(beamerAssets.endGlow, -endSize * 0.5, -beamLen - endSize * 0.5, endSize, endSize);
+                    ctx.drawImage(activeBeamerAssets.startGlow, -startSize * 0.5, -startSize * 0.5, startSize, startSize);
+                    ctx.drawImage(activeBeamerAssets.endGlow, -endSize * 0.5, -beamLen - endSize * 0.5, endSize, endSize);
                     ctx.restore();
                     continue;
                 }
@@ -7462,16 +7529,16 @@ function render() {
                 }
             }
             const eWeapon = e.weapon || 'hands';
-            const eLabel = e.name || (eKind === 'omega' ? 'Omega Rarebot' : (eKind === 'grenadier' ? 'Rarebot Grenadier' : (eKind === 'sacrifice' ? 'Sacrifice Rarebot' : (eKind === 'scout' ? 'Scout Rarebot' : (eKind === 'healer' ? 'Healer Rarebot' : (eKind === 'prototype' ? 'Prototype Rarebot' : (eKind === 'elite' ? 'Elite Rarebot' : (eKind === 'rarebot4' ? 'Rarebot 4.0' : (eKind === 'rarebot3' ? 'Rarebot 3.0' : (eKind === 'rarebot2' ? 'Rarebot 2.0' : 'Rarebot'))))))))));
-            const defMaxH = eKind === 'omega' ? 8000 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255))))))));
-            const defMaxE = eKind === 'prototype' ? 100 : 50;
+            const eLabel = e.name || (eKind === 'techbot' ? 'Techbot' : (eKind === 'omega' ? 'Omega Rarebot' : (eKind === 'grenadier' ? 'Rarebot Grenadier' : (eKind === 'sacrifice' ? 'Sacrifice Rarebot' : (eKind === 'scout' ? 'Scout Rarebot' : (eKind === 'healer' ? 'Healer Rarebot' : (eKind === 'prototype' ? 'Prototype Rarebot' : (eKind === 'elite2' ? 'Elite Rarebot 2.0' : (eKind === 'elite' ? 'Elite Rarebot' : (eKind === 'rarebot4' ? 'Rarebot 4.0' : (eKind === 'rarebot3' ? 'Rarebot 3.0' : (eKind === 'rarebot2' ? 'Rarebot 2.0' : 'Rarebot'))))))))))));
+            const defMaxH = (eKind === 'omega' ? 8000 : (eKind === 'techbot' ? 2500 : (eKind === 'elite2' ? 2500 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255)))))))))));
+            const defMaxE = eKind === 'techbot' ? 255 : (eKind === 'prototype' ? 100 : 50);
             const bars = showBars ? {
                 health: e.health ?? defMaxH,
                 maxHealth: e.maxHealth ?? defMaxH,
                 energy: e.energy ?? defMaxE,
                 maxEnergy: e.maxEnergy ?? defMaxE
             } : null;
-            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, eKind !== 'sacrifice', getSwingOffset(key, nowMs), bars, eKind, eWeapon, key, nowMs, e.armor || ((eKind === 'rarebot3' || eKind === 'rarebot4' || eKind === 'elite') ? 'rarebot-armor' : null));
+            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, eKind !== 'sacrifice', getSwingOffset(key, nowMs), bars, eKind, eWeapon, key, nowMs, e.armor || ((eKind === 'rarebot3' || eKind === 'rarebot4' || eKind === 'elite' || eKind === 'elite2') ? 'rarebot-armor' : null));
             if (!eInTree && eLabel) {
                 pendingEntityLabels.push({ x: eRX, y: eRY, sH: eh * es, label: eLabel, faction: eFaction });
             }
@@ -8225,6 +8292,10 @@ function renderMapView(targetCanvas, baseRadius) {
             mctx.imageSmoothingQuality = 'high';
         }
         mctx.drawImage(WORLD.MAP.fullMapCanvas, 0, 0, pw, ph);
+        if (currentWaveNumber >= 50) {
+            mctx.fillStyle = 'rgba(35, 110, 255, 0.10)';
+            mctx.fillRect(0, 0, pw, ph);
+        }
     }
 
     const mapW = WORLD.MAP.columns * WORLD.MAP.tileSize;
@@ -8237,15 +8308,16 @@ function renderMapView(targetCanvas, baseRadius) {
     for (const id in serverEnemies) {
         const e = serverEnemies[id];
         if (e.kind === 'dropship') continue;
-        const ef = e.faction || (e.kind === 'mapbot' ? 'mapbot' : 'rarebot');
+        const ef = e.faction || (e.kind === 'mapbot' ? 'mapbot' : (e.kind === 'techbot' ? 'techbot' : 'rarebot'));
         const isMapbot = ef === 'mapbot' || e.kind === 'mapbot';
+        const isBoss = isMapbot || Boolean(e.isBoss) || e.kind === 'omega';
         const cx = (((e.renderX ?? e.x) + (e.width || 48) * 0.5) / mapW) * pw;
         const cy = (((e.renderY ?? e.y) + (e.height || 48) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r, 0, Math.PI * 2);
-        mctx.fillStyle = ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : '#ff2a2a');
+        mctx.fillStyle = ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a'));
         mctx.fill();
-        mctx.strokeStyle = isMapbot ? '#ffffff' : 'rgba(0, 0, 0, 0.85)';
+        mctx.strokeStyle = isBoss ? '#ffffff' : 'rgba(0, 0, 0, 0.85)';
         mctx.stroke();
     }
 
@@ -8257,7 +8329,7 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((a.renderY ?? a.y) + (a.height || 48) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r, 0, Math.PI * 2);
-        mctx.fillStyle = af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : '#b833ff');
+        mctx.fillStyle = af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : (af === 'techbot' ? '#2d9cff' : '#b833ff'));
         mctx.fill();
         mctx.strokeStyle = af === 'mapbot' ? '#ffffff' : 'rgba(0, 0, 0, 0.85)';
         mctx.stroke();
@@ -8271,7 +8343,7 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((p.renderY ?? p.y) + (p.height || 48) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r, 0, Math.PI * 2);
-        mctx.fillStyle = pf === 'rarebot' ? '#ff2a2a' : '#b833ff';
+        mctx.fillStyle = pf === 'rarebot' ? '#ff2a2a' : (pf === 'techbot' ? '#2d9cff' : '#b833ff');
         mctx.fill();
         mctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
         mctx.stroke();
@@ -8282,7 +8354,7 @@ function renderMapView(targetCanvas, baseRadius) {
         const my = ((ME.y + ME.height * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(mx, my, r * 1.15, 0, Math.PI * 2);
-        mctx.fillStyle = ME.faction === 'rarebot' ? '#ff2a2a' : '#b833ff';
+        mctx.fillStyle = ME.faction === 'rarebot' ? '#ff2a2a' : (ME.faction === 'techbot' ? '#2d9cff' : '#b833ff');
         mctx.fill();
         mctx.strokeStyle = '#ffffff';
         mctx.stroke();
@@ -8296,7 +8368,7 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((e.renderY ?? e.y) + (e.height || 224) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
-        mctx.fillStyle = ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : '#ff2a2a');
+        mctx.fillStyle = ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a'));
         mctx.fill();
         mctx.strokeStyle = '#ffffff';
         mctx.stroke();
@@ -8310,7 +8382,7 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((a.renderY ?? a.y) + (a.height || 224) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
-        mctx.fillStyle = af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : '#b833ff');
+        mctx.fillStyle = af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : (af === 'techbot' ? '#2d9cff' : '#b833ff'));
         mctx.fill();
         mctx.strokeStyle = '#ffffff';
         mctx.stroke();
@@ -8900,15 +8972,16 @@ async function connectToServer() {
 
         if (data.type === 'ranged_shot') {
             const isCannonShot = data.variant === 'goodbot-cannon' || data.projKind === 'cannonball';
-            const isBeamerShot = data.variant === 'goodbot-beamer';
+            const isBeamerShot = data.variant === 'goodbot-beamer' || data.variant === 'rarebot-beamer';
             if (typeof data.endX === 'number' && typeof data.endY === 'number') {
                 const bx1 = Number(data.projX) || 0;
                 const by1 = Number(data.projY) || 0;
                 if (isBeamerShot) {
+                    const beamVariant = data.variant;
                     const shooterKey = `${data.kind}:${data.id}`;
                     let found = null;
                     for (let i = 0; i < raycastBeams.length; i++) {
-                        if (raycastBeams[i].variant === 'goodbot-beamer' && raycastBeams[i].shooterKey === shooterKey) {
+                        if (raycastBeams[i].variant === beamVariant && raycastBeams[i].shooterKey === shooterKey) {
                             found = raycastBeams[i];
                             break;
                         }
@@ -8921,7 +8994,7 @@ async function connectToServer() {
                         found.age = 0;
                     } else {
                         raycastBeams.push({
-                            variant: 'goodbot-beamer',
+                            variant: beamVariant,
                             shooterKey,
                             x1: bx1,
                             y1: by1,
@@ -9655,10 +9728,10 @@ async function connectToServer() {
                     const eKind = incoming.kind || 'rarebot';
                     const isMapbot = eKind === 'mapbot';
                     const isOmega = eKind === 'omega';
-                    const defMaxH = isMapbot ? 100000 : (isOmega ? 8000 : (eKind === 'dropship' ? 8000 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255))))))))));
-                    const defMaxE = isMapbot ? 500 : (eKind === 'prototype' ? 100 : 50);
+                    const defMaxH = isMapbot ? 100000 : (isOmega ? 8000 : (eKind === 'dropship' ? 8000 : ((eKind === 'elite2' || eKind === 'techbot') ? 2500 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255)))))))))));
+                    const defMaxE = isMapbot ? 500 : (eKind === 'techbot' ? 255 : (eKind === 'prototype' ? 100 : 50));
                     const defSize = eKind === 'dropship' ? 224 : 48;
-                    const eFaction = incoming.faction || (isMapbot ? 'mapbot' : 'rarebot');
+                    const eFaction = incoming.faction || (isMapbot ? 'mapbot' : (eKind === 'techbot' ? 'techbot' : 'rarebot'));
                     const existing = serverEnemies[id];
                     if (existing) {
                         const dx = incoming.x - existing.renderX;
@@ -9687,6 +9760,7 @@ async function connectToServer() {
                         }
                         existing.invincible = Boolean(incoming.invincible);
                         existing.speedBoost = Boolean(incoming.speedBoost);
+                        existing.isBoss = Boolean(incoming.isBoss);
                         existing.width = incoming.width || existing.width || defSize;
                         existing.height = incoming.height || existing.height || defSize;
                         existing.name = incoming.name !== undefined ? incoming.name : existing.name;
@@ -9724,6 +9798,7 @@ async function connectToServer() {
                             eyeLaserAngle: Number.isFinite(incoming.eyeLaserAngle) ? Number(incoming.eyeLaserAngle) : (incoming.angle || 0),
                             invincible: Boolean(incoming.invincible),
                             speedBoost: Boolean(incoming.speedBoost),
+                            isBoss: Boolean(incoming.isBoss),
                             jumpHeight: Number(incoming.jumpHeight) || 0,
                             renderJumpHeight: Number(incoming.jumpHeight) || 0,
                             maxHealth: incoming.maxHealth ?? defMaxH,
