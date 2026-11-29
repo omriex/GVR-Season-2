@@ -1458,7 +1458,7 @@ function createEntityPreviewUrl(opt) {
     } else if (opt.weapon !== 'none') {
         const handsImg = opt.bodyType === 'prototype'
             ? prototypeRarebotHandsImg
-            : (opt.bodyType === 'omega' ? omegaRarebotHandsImg : botHandsImg);
+            : (opt.bodyType === 'omega' ? omegaRarebotHandsImg : (opt.bodyType === 'techbot' ? techbotHandsImg : botHandsImg));
         if (handsImg.complete && handsImg.naturalWidth > 0) {
             const ww = bodySize * (handsImg.naturalWidth / refW) * HANDS_SCALE;
             const wh = bodySize * (handsImg.naturalHeight / refH) * HANDS_SCALE;
@@ -2964,6 +2964,7 @@ const omegaRarebotHandsImg = new Image();
 const omegaEyeLaserImg = new Image();
 const omegaBallImg = new Image();
 const techbotImg = new Image();
+const techbotHandsImg = new Image();
 
 let audioCtx = null;
 let soundBuffersLoaded = false;
@@ -3837,6 +3838,7 @@ function loadAssets() {
     omegaEyeLaserImg.onload = refreshIcons;
     omegaBallImg.onload = refreshIcons;
     techbotImg.onload = refreshIcons;
+    techbotHandsImg.onload = refreshIcons;
     goodbotImg.src = 'assets/Goodbot.png';
     rarebotImg.src = 'assets/Rarebot.png';
     prototypeRarebotImg.src = 'assets/Prototype Rarebot.png';
@@ -3881,6 +3883,7 @@ function loadAssets() {
     omegaEyeLaserImg.src = 'assets/Omega Rarebot Eye Laserbeams.png';
     omegaBallImg.src = 'assets/Omega Rarebot Omega Ball.png';
     techbotImg.src = 'assets/Techbot.png';
+    techbotHandsImg.src = 'assets/Techbot Hands.png';
 }
 
 function updateStatsUI() {
@@ -5934,7 +5937,7 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
 
     const handsImg = spriteKind === 'prototype'
         ? prototypeRarebotHandsImg
-        : (spriteKind === 'omega' ? omegaRarebotHandsImg : botHandsImg);
+        : (spriteKind === 'omega' ? omegaRarebotHandsImg : (spriteKind === 'techbot' ? techbotHandsImg : botHandsImg));
     const bodyScale = sW / 48;
     const parryMag = weapon === 'hands' ? getParryInterlockMag(entityKey, nowMs) : 0;
     const rawSwingEntry = entityKey ? swingAnims.get(entityKey) : null;
@@ -5961,7 +5964,7 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
         const rightDrawW = (rightW / handsImg.naturalWidth) * hW;
         const handsKey = spriteKind === 'prototype'
             ? 'proto_hands'
-            : (spriteKind === 'omega' ? 'omega_hands' : 'bot_hands');
+            : (spriteKind === 'omega' ? 'omega_hands' : (spriteKind === 'techbot' ? 'techbot_hands' : 'bot_hands'));
         const leftMip = getScaledSpriteCanvas(
             `${handsKey}_L`,
             handsImg,
@@ -6611,7 +6614,7 @@ function drawAgonyHeadHands(x, y, sW, sH, angle, spriteKind, elapsed) {
     const clutchPulse = Math.sin(elapsed * 0.028) * 1.6 * bodyScale * ease;
     const handsImg = spriteKind === 'prototype'
         ? prototypeRarebotHandsImg
-        : (spriteKind === 'omega' ? omegaRarebotHandsImg : botHandsImg);
+        : (spriteKind === 'omega' ? omegaRarebotHandsImg : (spriteKind === 'techbot' ? techbotHandsImg : botHandsImg));
     const refW = goodbotImg.complete && goodbotImg.naturalWidth > 0 ? goodbotImg.naturalWidth : 512;
     const refH = goodbotImg.complete && goodbotImg.naturalHeight > 0 ? goodbotImg.naturalHeight : 512;
 
@@ -6627,7 +6630,7 @@ function drawAgonyHeadHands(x, y, sW, sH, angle, spriteKind, elapsed) {
         const rightDrawW = (rightW / handsImg.naturalWidth) * hW;
         const handsKey = spriteKind === 'prototype'
             ? 'proto_hands'
-            : (spriteKind === 'omega' ? 'omega_hands' : 'bot_hands');
+            : (spriteKind === 'omega' ? 'omega_hands' : (spriteKind === 'techbot' ? 'techbot_hands' : 'bot_hands'));
         const leftMip = getScaledSpriteCanvas(
             `${handsKey}_L`,
             handsImg,
