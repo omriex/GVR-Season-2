@@ -131,7 +131,7 @@ const LOGICAL_HEIGHT = 720;
 const WORLD = {
     MAP: {
         tileSize: 64,
-        chunkSize: 512,
+        chunkSize: 1024,
         columns: 0,
         rows: 0,
         mapData: null,
@@ -3790,6 +3790,13 @@ function renderChunk(cx, cy) {
             maxX: Math.min(cs, wMaxX),
             maxY: Math.min(cs, wMaxY)
         };
+    } else {
+        const emptyWc = WORLD.MAP.wallChunks[cy][cx];
+        if (emptyWc) {
+            emptyWc.width = 0;
+            emptyWc.height = 0;
+            WORLD.MAP.wallChunks[cy][cx] = null;
+        }
     }
     if (!WORLD.MAP.fgChunkEmpty[cy][cx]) {
         WORLD.MAP.fgChunkBounds[cy][cx] = {
@@ -3798,6 +3805,13 @@ function renderChunk(cx, cy) {
             maxX: Math.min(cs, fMaxX),
             maxY: Math.min(cs, fMaxY)
         };
+    } else {
+        const emptyFg = WORLD.MAP.fgChunks[cy][cx];
+        if (emptyFg) {
+            emptyFg.width = 0;
+            emptyFg.height = 0;
+            WORLD.MAP.fgChunks[cy][cx] = null;
+        }
     }
 }
 
@@ -7775,15 +7789,17 @@ function render() {
         const maxLocalH = Math.min(cs, mapH - wy0);
         if (maxLocalH <= 0) continue;
         for (let cx = startCX; cx <= endCX; cx++) {
-            if (WORLD.MAP.wallChunkEmpty[cy] && WORLD.MAP.wallChunkEmpty[cy][cx]) continue;
+            const wc = WORLD.MAP.wallChunks[cy][cx];
+            const wb = WORLD.MAP.wallChunkBounds[cy][cx];
+            if (!wc || !wb) continue;
             const wx0 = cx * cs;
             const maxLocalW = Math.min(cs, mapW - wx0);
             if (maxLocalW <= 0) continue;
             drawClippedChunk(
-                WORLD.MAP.wallChunks[cy][cx],
+                wc,
                 wx0,
                 wy0,
-                { minX: 0, minY: 0, maxX: maxLocalW, maxY: maxLocalH },
+                { minX: wb.minX, minY: wb.minY, maxX: Math.min(wb.maxX, maxLocalW), maxY: Math.min(wb.maxY, maxLocalH) },
                 camX,
                 camY,
                 visW,
@@ -7798,15 +7814,17 @@ function render() {
         const maxLocalH = Math.min(cs, mapH - wy0);
         if (maxLocalH <= 0) continue;
         for (let cx = startCX; cx <= endCX; cx++) {
-            if (WORLD.MAP.fgChunkEmpty[cy] && WORLD.MAP.fgChunkEmpty[cy][cx]) continue;
+            const fc = WORLD.MAP.fgChunks[cy][cx];
+            const fb = WORLD.MAP.fgChunkBounds[cy][cx];
+            if (!fc || !fb) continue;
             const wx0 = cx * cs;
             const maxLocalW = Math.min(cs, mapW - wx0);
             if (maxLocalW <= 0) continue;
             drawClippedChunk(
-                WORLD.MAP.fgChunks[cy][cx],
+                fc,
                 wx0,
                 wy0,
-                { minX: 0, minY: 0, maxX: maxLocalW, maxY: maxLocalH },
+                { minX: fb.minX, minY: fb.minY, maxX: Math.min(fb.maxX, maxLocalW), maxY: Math.min(fb.maxY, maxLocalH) },
                 camX,
                 camY,
                 visW,
@@ -8390,11 +8408,22 @@ function renderMapView(targetCanvas, baseRadius) {
     const mctx = targetCanvas.getContext('2d');
     mctx.clearRect(0, 0, pw, ph);
     if (WORLD.MAP.fullMapCanvas) {
-        mctx.imageSmoothingEnabled = pw < 512;
-        if (mctx.imageSmoothingEnabled) {
-            mctx.imageSmoothingQuality = 'high';
+        let baseCache = targetCanvas._mapBaseCache;
+        if (!baseCache || baseCache.src !== WORLD.MAP.fullMapCanvas || baseCache.width !== pw || baseCache.height !== ph) {
+            baseCache = document.createElement('canvas');
+            baseCache.width = pw;
+            baseCache.height = ph;
+            baseCache.src = WORLD.MAP.fullMapCanvas;
+            const bctx = baseCache.getContext('2d');
+            bctx.imageSmoothingEnabled = pw < 512;
+            if (bctx.imageSmoothingEnabled) {
+                bctx.imageSmoothingQuality = 'high';
+            }
+            bctx.drawImage(WORLD.MAP.fullMapCanvas, 0, 0, pw, ph);
+            targetCanvas._mapBaseCache = baseCache;
         }
-        mctx.drawImage(WORLD.MAP.fullMapCanvas, 0, 0, pw, ph);
+        mctx.imageSmoothingEnabled = false;
+        mctx.drawImage(baseCache, 0, 0);
         if (currentWaveNumber >= 50) {
             mctx.fillStyle = 'rgba(35, 110, 255, 0.10)';
             mctx.fillRect(0, 0, pw, ph);
