@@ -3934,7 +3934,7 @@ function updateBossHealthBar() {
     const activeBosses = [];
     for (const id in serverEnemies) {
         const e = serverEnemies[id];
-        if ((e.kind === 'mapbot' || e.kind === 'omega' || e.kind === 'dropship') && (e.health || 0) > 0) {
+        if ((e.kind === 'mapbot' || e.kind === 'omega' || e.kind === 'dropship') && (e.health || 0) > 0 && !e.hideBossBar) {
             const isMapbot = e.kind === 'mapbot';
             const isOmega = e.kind === 'omega';
             activeBosses.push({
@@ -9889,6 +9889,7 @@ async function connectToServer() {
                         existing.invincible = Boolean(incoming.invincible);
                         existing.speedBoost = Boolean(incoming.speedBoost);
                         existing.isBoss = Boolean(incoming.isBoss);
+                        existing.hideBossBar = Boolean(incoming.hideBossBar);
                         existing.width = incoming.width || existing.width || defSize;
                         existing.height = incoming.height || existing.height || defSize;
                         existing.name = incoming.name !== undefined ? incoming.name : existing.name;
@@ -9927,6 +9928,7 @@ async function connectToServer() {
                             invincible: Boolean(incoming.invincible),
                             speedBoost: Boolean(incoming.speedBoost),
                             isBoss: Boolean(incoming.isBoss),
+                            hideBossBar: Boolean(incoming.hideBossBar),
                             jumpHeight: Number(incoming.jumpHeight) || 0,
                             renderJumpHeight: Number(incoming.jumpHeight) || 0,
                             maxHealth: incoming.maxHealth ?? defMaxH,
