@@ -4574,7 +4574,8 @@ function update(dt) {
                 ew * 0.5,
                 dt,
                 sprintAnimSeq,
-                false
+                false,
+                Boolean(e.idleSprint)
             );
         }
 
@@ -5227,10 +5228,10 @@ function spawnSprintDustPuff(wx, wy, dirX, dirY, sideSign, radius) {
     });
 }
 
-function stepEntitySprintAnim(entityKey, isSprinting, vx, vy, aimAngle, worldCX, worldCY, radius, dt, seq, isLocalPlayer) {
+function stepEntitySprintAnim(entityKey, isSprinting, vx, vy, aimAngle, worldCX, worldCY, radius, dt, seq, isLocalPlayer, forceAnim = false) {
     let anim = sprintAnims.get(entityKey);
     const speed = Math.hypot(vx, vy);
-    const hasMotion = speed > 14 || isLocalPlayer;
+    const hasMotion = speed > 14 || isLocalPlayer || Boolean(forceAnim);
     const targetBlend = (isSprinting && hasMotion) ? 1 : 0;
 
     if (!anim) {
@@ -5276,7 +5277,7 @@ function stepEntitySprintAnim(entityKey, isSprinting, vx, vy, aimAngle, worldCX,
     }
     anim.moveAngle = Math.atan2(anim.dirX, -anim.dirY);
 
-    const speedFactor = isLocalPlayer && speed < 14
+    const speedFactor = (isLocalPlayer || forceAnim) && speed < 14
         ? 0.9
         : Math.max(0.28, Math.min(1.22, speed / 245));
     anim.phase += dt * (11.2 + speedFactor * 3.1) * (0.35 + 0.65 * anim.blend);
@@ -6292,8 +6293,8 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
         let strideSin = 0;
         if (sprintBlend > 0.01) {
             strideSin = Math.sin(sprintAnim.phase);
-            const stepLift = Math.abs(strideSin) * 1.4 * sprintBlend * scale;
-            const lean = 2.4 * sprintBlend * scale;
+            const stepLift = Math.abs(strideSin) * 2.4 * sprintBlend * scale;
+            const lean = 3.0 * sprintBlend * scale;
             bodyX += sprintAnim.dirX * lean;
             bodyY += sprintAnim.dirY * lean - stepLift;
         }
@@ -6311,7 +6312,7 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
 
         ctx.save();
         ctx.translate(bodyX, bodyY);
-        ctx.rotate(sprintBlend > 0.01 ? (angle + strideSin * 0.04 * sprintBlend) : angle);
+        ctx.rotate(sprintBlend > 0.01 ? (angle + strideSin * 0.075 * sprintBlend) : angle);
         ctx.imageSmoothingEnabled = true;
 
         const enemyEntity = entityKey && entityKey.startsWith('enemy:') ? serverEnemies[entityKey.slice(6)] : null;
@@ -6341,15 +6342,17 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
             ctx.restore();
         }
 
+        const leftSprintPump = strideSin * 3.0 * sprintBlend * scale;
+        const rightSprintPump = -strideSin * 3.0 * sprintBlend * scale;
         if (mapbotBlasterSide1Img.complete && mapbotBlasterSide1Img.naturalWidth > 0) {
             const bw = 0.5078 * B;
             const bh = 0.3867 * B;
-            ctx.drawImage(mapbotBlasterSide1Img, -0.7129 * B - bw * 0.5, -0.1387 * B + leftRecoilPx - bh * 0.5, bw, bh);
+            ctx.drawImage(mapbotBlasterSide1Img, -0.7129 * B - bw * 0.5, -0.1387 * B + leftRecoilPx + leftSprintPump - bh * 0.5, bw, bh);
         }
         if (mapbotBlasterSide2Img.complete && mapbotBlasterSide2Img.naturalWidth > 0) {
             const bw = 0.5078 * B;
             const bh = 0.3867 * B;
-            ctx.drawImage(mapbotBlasterSide2Img, 0.7129 * B - bw * 0.5, -0.1387 * B + rightRecoilPx - bh * 0.5, bw, bh);
+            ctx.drawImage(mapbotBlasterSide2Img, 0.7129 * B - bw * 0.5, -0.1387 * B + rightRecoilPx + rightSprintPump - bh * 0.5, bw, bh);
         }
 
         if (mapbotImg.complete && mapbotImg.naturalWidth > 0) {
@@ -9919,6 +9922,7 @@ async function connectToServer() {
                         existing.speedBoost = Boolean(incoming.speedBoost);
                         existing.isBoss = Boolean(incoming.isBoss);
                         existing.hideBossBar = Boolean(incoming.hideBossBar);
+                        existing.idleSprint = Boolean(incoming.idleSprint);
                         existing.width = incoming.width || existing.width || defSize;
                         existing.height = incoming.height || existing.height || defSize;
                         existing.name = incoming.name !== undefined ? incoming.name : existing.name;
@@ -9958,6 +9962,7 @@ async function connectToServer() {
                             speedBoost: Boolean(incoming.speedBoost),
                             isBoss: Boolean(incoming.isBoss),
                             hideBossBar: Boolean(incoming.hideBossBar),
+                            idleSprint: Boolean(incoming.idleSprint),
                             jumpHeight: Number(incoming.jumpHeight) || 0,
                             renderJumpHeight: Number(incoming.jumpHeight) || 0,
                             maxHealth: incoming.maxHealth ?? defMaxH,
