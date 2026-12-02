@@ -94,6 +94,7 @@ const mobileAttackBtn = document.getElementById('mobile-attack-btn');
 const mobileSprintBtn = document.getElementById('mobile-sprint-btn');
 const mobileAbilityBtn = document.getElementById('mobile-ability-btn');
 const targetEliminatedBanner = document.getElementById('target-eliminated-banner');
+const targetEliminatedSubtitle = document.getElementById('target-eliminated-subtitle');
 const inventoryLayer = document.getElementById('inventory-layer');
 const inventorySlots = document.querySelectorAll('#inventory-layer .slot');
 const shoveSlotWrapper = document.getElementById('shove-slot-wrapper');
@@ -173,6 +174,7 @@ const ME = {
     faction: 'goodbot',
     armor: null,
     sprinting: false,
+    inPurgationAura: false,
     chats: []
 };
 
@@ -231,6 +233,7 @@ let lastEquippedItemKey = null;
 const swingAnims = new Map();
 const parryAnims = new Map();
 const clawBlockAnims = new Map();
+const purgationHammerBlockAnims = new Map();
 const clawGroundAnims = new Map();
 const mapbotGloryKills = new Map();
 const recoilAnims = new Map();
@@ -254,6 +257,8 @@ let serverGrenades = [];
 const serverRockets = new Map();
 const mapbotExplosions = [];
 const grenadeShockwaves = [];
+const purgationSurgeTethers = new Map();
+const purgationSurgeAfterimages = [];
 const raycastBeams = [];
 const explosions = [];
 const hitPointMarkers = [];
@@ -479,6 +484,7 @@ function returnToMainMenu() {
     serverAllies = {};
     swingAnims.clear();
     clawBlockAnims.clear();
+    purgationHammerBlockAnims.clear();
     clawGroundAnims.clear();
     mapbotGloryKills.clear();
     if (targetEliminatedTimer) {
@@ -515,6 +521,8 @@ function returnToMainMenu() {
     serverRockets.clear();
     mapbotExplosions.length = 0;
     grenadeShockwaves.length = 0;
+    purgationSurgeTethers.clear();
+    purgationSurgeAfterimages.length = 0;
     raycastBeams.length = 0;
     myInventory = [null, null, null, null, null];
     myAbility = null;
@@ -1202,6 +1210,22 @@ const ADMIN_SPAWN_OPTIONS = [
         ]
     },
     {
+        id: 'purgation',
+        title: 'The Purgation',
+        kindLabel: 'BOSS',
+        description: 'Supreme Rarebot warlord forged beyond Mapbot. Immune to stun and knockback; wields a Two-Handed Spiky Sledgehammer (40% AI block: heals 1.5% HP & -1s cooldowns), Twin Annihilator Rail-Beams, a 12s Core Beamer Beam, Crimson Phase-Surge, a draining 4-tile Aura (slows, drains extra stamina, halves healing, blocks Mapbot Glory Kills, pushes away, and burns 2.5% HP/0.7s), and a 15s Glory Kill.',
+        bodyType: 'purgation',
+        weapon: 'purgation-sledge',
+        stats: [
+            { label: 'HP', value: '150,000' },
+            { label: 'Armor', value: '60% DR (375k eHP)' },
+            { label: 'Sledge / Spin Heavy', value: '2,400 / 3,650' },
+            { label: '3-Hit Streak / GK', value: '+0.2x / 10% Heal' },
+            { label: 'Blasters / Core Beam', value: '780x2 / 215 tick' },
+            { label: 'Faction', value: 'Rarebot' }
+        ]
+    },
+    {
         id: 'goodbot',
         title: 'Goodbot',
         kindLabel: 'ALLY',
@@ -1364,6 +1388,60 @@ function createEntityPreviewUrl(opt) {
             const clw = 1.2305 * B;
             const clh = 0.3125 * B;
             g.drawImage(mapbotClawsImg, -clw * 0.5, 0.3457 * B - clh * 0.5, clw, clh);
+        }
+        g.restore();
+        return c.toDataURL();
+    }
+
+    if (opt.bodyType === 'purgation') {
+        const B = 32;
+        const pad = 4;
+        const minX = -0.98 * B;
+        const maxX = 1.04 * B;
+        const minY = -0.72 * B;
+        const maxY = 1.46 * B;
+        const fitScale = Math.min(1, (76 - pad * 2) / (maxX - minX), (76 - pad * 2) / (maxY - minY));
+        g.save();
+        g.translate(38 - ((minX + maxX) * 0.5) * fitScale, 38 - ((minY + maxY) * 0.5) * fitScale);
+        g.scale(fitScale, fitScale);
+        drawPurgationSledgeAndHands(g, B, 1, { behind: true, swingEntry: null, sledgeCharge: 0, sledgeSpin: 0, strideSin: 0, nowMs: 0 });
+        if (isSpriteReady(purgationBlastersImg)) {
+            const bSize = getSpriteSize(purgationBlastersImg);
+            const bw = 0.48 * B;
+            const bh = bw * (bSize.h / Math.max(1, bSize.w));
+            g.drawImage(purgationBlastersImg, -0.72 * B - bw * 0.5, -0.18 * B - bh * 0.5, bw, bh);
+            g.save();
+            g.translate(0.72 * B, -0.18 * B);
+            g.scale(-1, 1);
+            g.drawImage(purgationBlastersImg, -bw * 0.5, -bh * 0.5, bw, bh);
+            g.restore();
+        }
+        if (isSpriteReady(purgationImg)) {
+            g.drawImage(purgationImg, -B * 0.5, -B * 0.5, B, B);
+        } else {
+            g.fillStyle = '#15151a';
+            g.strokeStyle = '#000000';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.arc(0, 0, B * 0.5, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.fillStyle = '#8e0a18';
+            g.beginPath();
+            g.arc(0, -B * 0.14, B * 0.19, 0, Math.PI * 2);
+            g.fill();
+        }
+        if (isSpriteReady(purgationCoreImg)) {
+            const cSize = getSpriteSize(purgationCoreImg);
+            const cw = 0.54 * B;
+            const ch = cw * (cSize.h / Math.max(1, cSize.w));
+            g.drawImage(purgationCoreImg, -cw * 0.5, -0.5098 * B - ch * 0.5, cw, ch);
+        }
+        if (isSpriteReady(purgationClawsImg)) {
+            const clSize = getSpriteSize(purgationClawsImg);
+            const clw = 1.24 * B;
+            const clh = clw * (clSize.h / Math.max(1, clSize.w));
+            g.drawImage(purgationClawsImg, -clw * 0.5, 0.16 * B - clh * 0.5, clw, clh);
         }
         g.restore();
         return c.toDataURL();
@@ -2980,6 +3058,11 @@ const omegaEyeLaserImg = new Image();
 const omegaBallImg = new Image();
 const techbotImg = new Image();
 const techbotHandsImg = new Image();
+const purgationImg = new Image();
+const purgationClawsImg = new Image();
+const purgationBlastersImg = new Image();
+const purgationCoreImg = new Image();
+const purgationSledgeImg = new Image();
 
 let audioCtx = null;
 let soundBuffersLoaded = false;
@@ -3090,8 +3173,12 @@ const lastSoundAt = {
     gloryKill: 0
 };
 
-function showTargetEliminatedBanner() {
+function showTargetEliminatedBanner(subtitleText = 'Mapbot has been eliminated', variant = 'mapbot') {
     if (!targetEliminatedBanner) return;
+    if (targetEliminatedSubtitle) {
+        targetEliminatedSubtitle.textContent = subtitleText || 'Mapbot has been eliminated';
+    }
+    targetEliminatedBanner.classList.toggle('purgation', variant === 'purgation');
     if (targetEliminatedTimer) {
         clearTimeout(targetEliminatedTimer);
         targetEliminatedTimer = null;
@@ -3106,7 +3193,7 @@ function showTargetEliminatedBanner() {
         targetEliminatedBanner.classList.add('fading');
         targetEliminatedFadeTimer = setTimeout(() => {
             targetEliminatedBanner.classList.add('hidden');
-            targetEliminatedBanner.classList.remove('fading');
+            targetEliminatedBanner.classList.remove('fading', 'purgation');
             targetEliminatedFadeTimer = null;
         }, 460);
         targetEliminatedTimer = null;
@@ -3350,7 +3437,7 @@ function playMapbotBlasterChargeSound(id, wx, wy, durationMs = 1250) {
             const rem = durationMs - elapsed;
             if (rem <= 150) return;
             const e = serverEnemies[id];
-            if (e && (e.blasterCharge || 0) <= 0 && (e.eyeLaserCharge || 0) <= 0) return;
+            if (e && (e.blasterCharge || 0) <= 0 && (e.eyeLaserCharge || 0) <= 0 && (e.cataclysmCharge || 0) <= 0) return;
             startPlayback(rem);
         });
         return;
@@ -3570,6 +3657,196 @@ function updateMapbotThemeAudio() {
     if (mapbotThemePanner) {
         const pan = Math.max(-0.8, Math.min(0.8, closestX / 620));
         mapbotThemePanner.pan.setTargetAtTime(pan, tNow, 0.08);
+    }
+}
+
+let purgationThemeBuffer = null;
+let purgationThemePromise = null;
+let purgationThemeSource = null;
+let purgationThemeGain = null;
+let purgationThemeLowpass = null;
+let purgationThemePanner = null;
+let purgationThemeNodes = [];
+let purgationThemeSilenceAt = 0;
+let purgationThemeRetryAt = 0;
+
+function loadPurgationThemeBuffer(ctxAudio) {
+    if (!ctxAudio || purgationThemeBuffer) return Promise.resolve(purgationThemeBuffer);
+    const nowPerf = performance.now();
+    if (nowPerf < purgationThemeRetryAt) return Promise.resolve(null);
+    if (purgationThemePromise) return purgationThemePromise;
+    purgationThemePromise = fetch(encodeURI('music/Purgation Theme.mp3'), { cache: 'no-cache' })
+        .then(res => (res.ok ? res.arrayBuffer() : null))
+        .then(arr => (arr ? ctxAudio.decodeAudioData(arr) : null))
+        .then(decoded => {
+            if (decoded) {
+                purgationThemeBuffer = decoded;
+            } else {
+                purgationThemeRetryAt = performance.now() + 20000;
+            }
+            return purgationThemeBuffer;
+        })
+        .catch(() => {
+            purgationThemeRetryAt = performance.now() + 20000;
+            return null;
+        })
+        .finally(() => {
+            purgationThemePromise = null;
+        });
+    return purgationThemePromise;
+}
+
+function stopPurgationThemeAudio() {
+    if (purgationThemeSource) {
+        try {
+            purgationThemeSource.onended = null;
+            purgationThemeSource.stop();
+        } catch (_) {}
+        try {
+            purgationThemeSource.disconnect();
+        } catch (_) {}
+        purgationThemeSource = null;
+    }
+    for (let i = 0; i < purgationThemeNodes.length; i++) {
+        try {
+            purgationThemeNodes[i].disconnect();
+        } catch (_) {}
+    }
+    purgationThemeNodes = [];
+    purgationThemeGain = null;
+    purgationThemeLowpass = null;
+    purgationThemePanner = null;
+    purgationThemeSilenceAt = 0;
+}
+
+function startPurgationThemeAudio(ctxAudio) {
+    if (!ctxAudio || !purgationThemeBuffer || purgationThemeSource) return;
+    try {
+        const source = ctxAudio.createBufferSource();
+        source.buffer = purgationThemeBuffer;
+        source.loop = true;
+
+        const highpass = ctxAudio.createBiquadFilter();
+        highpass.type = 'highpass';
+        highpass.frequency.value = 390;
+        highpass.Q.value = 0.7;
+
+        const peaking = ctxAudio.createBiquadFilter();
+        peaking.type = 'peaking';
+        peaking.frequency.value = 1050;
+        peaking.Q.value = 1.05;
+        peaking.gain.value = 2.0;
+
+        const lowpass = ctxAudio.createBiquadFilter();
+        lowpass.type = 'lowpass';
+        lowpass.frequency.value = 1500;
+        lowpass.Q.value = 0.75;
+
+        const gainNode = ctxAudio.createGain();
+        gainNode.gain.value = 0;
+
+        let panner = null;
+        if (typeof ctxAudio.createStereoPanner === 'function') {
+            panner = ctxAudio.createStereoPanner();
+            panner.pan.value = 0;
+        }
+
+        source.connect(highpass);
+        highpass.connect(peaking);
+        peaking.connect(lowpass);
+        if (panner) {
+            lowpass.connect(panner);
+            panner.connect(gainNode);
+            purgationThemeNodes = [highpass, peaking, lowpass, panner, gainNode];
+        } else {
+            lowpass.connect(gainNode);
+            purgationThemeNodes = [highpass, peaking, lowpass, gainNode];
+        }
+        gainNode.connect(ctxAudio.destination);
+
+        source.onended = () => {
+            if (purgationThemeSource === source) {
+                stopPurgationThemeAudio();
+            }
+        };
+
+        source.start(0);
+        purgationThemeSource = source;
+        purgationThemeGain = gainNode;
+        purgationThemeLowpass = lowpass;
+        purgationThemePanner = panner;
+        purgationThemeSilenceAt = 0;
+    } catch (_) {
+        stopPurgationThemeAudio();
+    }
+}
+
+function updatePurgationThemeAudio() {
+    if (!audioCtx) return;
+
+    const musicVol = window.GAME_AUDIO_SETTINGS ? Number(window.GAME_AUDIO_SETTINGS.musicVolume) : 1;
+    let closestDistSq = Infinity;
+    let closestX = 0;
+    let hasLivingPurgation = false;
+
+    if (!inMainMenu && myId !== null) {
+        const lx = ME.x + ME.width / 2;
+        const ly = ME.y + ME.height / 2;
+        for (const id in serverEnemies) {
+            const e = serverEnemies[id];
+            if (!e || (e.kind || 'rarebot') !== 'purgation' || (e.health ?? 0) <= 0) continue;
+            hasLivingPurgation = true;
+            const ew = e.width || 48;
+            const eh = e.height || 48;
+            const ex = (e.renderX ?? e.x) + ew * 0.5;
+            const ey = (e.renderY ?? e.y) + eh * 0.5;
+            const dx = ex - lx;
+            const dy = ey - ly;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < closestDistSq) {
+                closestDistSq = dSq;
+                closestX = dx;
+            }
+        }
+    }
+
+    if (!hasLivingPurgation || !isFinite(musicVol) || musicVol <= 0.005) {
+        if (purgationThemeGain && purgationThemeSource) {
+            const tNow = audioCtx.currentTime;
+            purgationThemeGain.gain.setTargetAtTime(0, tNow, 0.08);
+            const nowMs = performance.now();
+            if (!purgationThemeSilenceAt) purgationThemeSilenceAt = nowMs;
+            if (nowMs - purgationThemeSilenceAt > 450) {
+                stopPurgationThemeAudio();
+            }
+        }
+        return;
+    }
+
+    purgationThemeSilenceAt = 0;
+    if (!purgationThemeBuffer) {
+        loadPurgationThemeBuffer(audioCtx);
+        return;
+    }
+    if (audioCtx.state !== 'running') return;
+    if (!purgationThemeSource) {
+        startPurgationThemeAudio(audioCtx);
+    }
+    if (!purgationThemeGain || !purgationThemeLowpass) return;
+
+    const dist = Math.sqrt(closestDistSq);
+    const minDist = 90;
+    const maxDist = 1350;
+    const falloff = Math.max(0, Math.min(1, 1 - Math.max(0, dist - minDist) / (maxDist - minDist)));
+    const targetGain = falloff * falloff * 0.16 * musicVol;
+    const targetLowpass = 920 + falloff * 960;
+    const tNow = audioCtx.currentTime;
+
+    purgationThemeGain.gain.setTargetAtTime(targetGain, tNow, 0.08);
+    purgationThemeLowpass.frequency.setTargetAtTime(targetLowpass, tNow, 0.08);
+    if (purgationThemePanner) {
+        const pan = Math.max(-0.8, Math.min(0.8, closestX / 620));
+        purgationThemePanner.pan.setTargetAtTime(pan, tNow, 0.08);
     }
 }
 
@@ -3868,6 +4145,11 @@ function loadAssets() {
     omegaBallImg.onload = refreshIcons;
     techbotImg.onload = refreshIcons;
     techbotHandsImg.onload = refreshIcons;
+    purgationImg.onload = refreshIcons;
+    purgationClawsImg.onload = refreshIcons;
+    purgationBlastersImg.onload = refreshIcons;
+    purgationCoreImg.onload = refreshIcons;
+    purgationSledgeImg.onload = refreshIcons;
     goodbotImg.src = 'assets/Goodbot.png';
     rarebotImg.src = 'assets/Rarebot.png';
     prototypeRarebotImg.src = 'assets/Prototype Rarebot.png';
@@ -3913,6 +4195,27 @@ function loadAssets() {
     omegaBallImg.src = 'assets/Omega Rarebot Omega Ball.png';
     techbotImg.src = 'assets/Techbot.png';
     techbotHandsImg.src = 'assets/Techbot Hands.png';
+    purgationImg.src = 'assets/Purgation.png';
+    purgationClawsImg.src = 'assets/Purgation Claws.png';
+    purgationBlastersImg.src = 'assets/Purgation Blasters.png';
+    purgationCoreImg.src = 'assets/Purgation Core.png';
+    purgationSledgeImg.src = 'assets/Purgation Sledgehammer.png';
+}
+
+function isSpriteReady(spr) {
+    if (!spr) return false;
+    if (typeof HTMLCanvasElement !== 'undefined' && spr instanceof HTMLCanvasElement) {
+        return spr.width > 0 && spr.height > 0;
+    }
+    return Boolean(spr.complete && spr.naturalWidth > 0);
+}
+
+function getSpriteSize(spr) {
+    if (!spr) return { w: 0, h: 0 };
+    return {
+        w: spr.naturalWidth || spr.width || 0,
+        h: spr.naturalHeight || spr.height || 0
+    };
 }
 
 function updateStatsUI() {
@@ -3948,16 +4251,17 @@ function updateBossHealthBar() {
     const activeBosses = [];
     for (const id in serverEnemies) {
         const e = serverEnemies[id];
-        if ((e.kind === 'mapbot' || e.kind === 'omega' || e.kind === 'dropship') && (e.health || 0) > 0 && !e.hideBossBar) {
+        if ((e.kind === 'purgation' || e.kind === 'mapbot' || e.kind === 'omega' || e.kind === 'dropship') && (e.health || 0) > 0 && !e.hideBossBar) {
+            const isPurgation = e.kind === 'purgation';
             const isMapbot = e.kind === 'mapbot';
             const isOmega = e.kind === 'omega';
             activeBosses.push({
-                priority: isMapbot ? 0 : (isOmega ? 1 : 2),
+                priority: isPurgation ? 0 : (isMapbot ? 1 : (isOmega ? 2 : 3)),
                 id: Number(id) || 0,
                 entity: e,
                 defaultFaction: isMapbot ? 'mapbot' : 'rarebot',
-                defaultName: isMapbot ? 'Mapbot' : (isOmega ? 'Omega Rarebot' : 'Rarebot Dropship'),
-                defaultMaxHp: isMapbot ? 100000 : (isOmega ? 8000 : 8000)
+                defaultName: isPurgation ? 'The Purgation' : (isMapbot ? 'Mapbot' : (isOmega ? 'Omega Rarebot' : 'Rarebot Dropship')),
+                defaultMaxHp: isPurgation ? 150000 : (isMapbot ? 100000 : (isOmega ? 8000 : 8000))
             });
         }
     }
@@ -3965,7 +4269,7 @@ function updateBossHealthBar() {
         const a = serverAllies[id];
         if (a.kind === 'dropship' && (a.health || 0) > 0) {
             activeBosses.push({
-                priority: 3,
+                priority: 4,
                 id: Number(id) || 0,
                 entity: a,
                 defaultFaction: 'goodbot',
@@ -3979,7 +4283,7 @@ function updateBossHealthBar() {
         for (let i = 0; i < bossBarSlots.length; i++) {
             const slot = bossBarSlots[i];
             slot.el.classList.add('hidden');
-            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss');
+            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss', 'purgation-boss');
         }
         return;
     }
@@ -3991,18 +4295,20 @@ function updateBossHealthBar() {
         const slot = bossBarSlots[i];
         if (i >= shownCount) {
             slot.el.classList.add('hidden');
-            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss');
+            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss', 'purgation-boss');
             continue;
         }
         const item = activeBosses[i];
         const boss = item.entity;
         const bossFaction = boss.faction || item.defaultFaction;
         const isOmegaBoss = boss.kind === 'omega';
+        const isPurgationBoss = boss.kind === 'purgation';
         slot.el.classList.remove('hidden');
-        slot.el.classList.toggle('rarebot-boss', bossFaction === 'rarebot' && !isOmegaBoss);
-        slot.el.classList.toggle('ally-boss', bossFaction === 'goodbot' && !isOmegaBoss);
+        slot.el.classList.toggle('rarebot-boss', bossFaction === 'rarebot' && !isOmegaBoss && !isPurgationBoss);
+        slot.el.classList.toggle('ally-boss', bossFaction === 'goodbot' && !isOmegaBoss && !isPurgationBoss);
         slot.el.classList.toggle('mapbot-boss', bossFaction === 'mapbot');
         slot.el.classList.toggle('omega-boss', isOmegaBoss);
+        slot.el.classList.toggle('purgation-boss', isPurgationBoss);
         if (slot.title) slot.title.textContent = boss.name || item.defaultName;
         const maxHp = Math.max(1, Math.round(boss.maxHealth || item.defaultMaxHp));
         const hp = Math.max(0, Math.min(maxHp, Math.round(boss.health || 0)));
@@ -4608,7 +4914,8 @@ function update(dt) {
     const blockRate = 1 - Math.exp(-dt * 14);
     for (const id in serverEnemies) {
         const e = serverEnemies[id];
-        if ((e.kind || 'rarebot') !== 'mapbot') continue;
+        const ek = e.kind || 'rarebot';
+        if (ek !== 'mapbot' && ek !== 'purgation') continue;
         const key = `enemy:${id}`;
         let anim = clawBlockAnims.get(key);
         const target = e.blocking ? 1 : 0;
@@ -4628,10 +4935,41 @@ function update(dt) {
         }
     }
 
+    const nowPerfHb = performance.now();
+    const hbRaiseRate = 1 - Math.exp(-dt * 28);
+    const hbLowerRate = 1 - Math.exp(-dt * 11);
+    for (const id in serverEnemies) {
+        const e = serverEnemies[id];
+        if ((e.kind || 'rarebot') !== 'purgation') continue;
+        const key = `enemy:${id}`;
+        let anim = purgationHammerBlockAnims.get(key);
+        const holdActive = Boolean(anim && nowPerfHb < (anim.holdUntil || 0));
+        const target = (e.hammerBlock || holdActive) ? 1 : 0;
+        if (!anim && target === 0) continue;
+        if (!anim) {
+            anim = { blend: 0, flashAge: 1, flashLife: 0.52, holdUntil: nowPerfHb + 720, seq: sprintAnimSeq };
+            purgationHammerBlockAnims.set(key, anim);
+        }
+        anim.seq = sprintAnimSeq;
+        const rate = target > anim.blend ? hbRaiseRate : hbLowerRate;
+        anim.blend += (target - anim.blend) * rate;
+        if (target === 0 && anim.blend < 0.01) anim.blend = 0;
+        if (anim.flashAge < anim.flashLife) anim.flashAge += dt;
+        if (anim.blend === 0 && anim.flashAge >= anim.flashLife && !holdActive) {
+            purgationHammerBlockAnims.delete(key);
+        }
+    }
+    for (const [key, anim] of purgationHammerBlockAnims) {
+        if (anim.seq !== sprintAnimSeq) {
+            purgationHammerBlockAnims.delete(key);
+        }
+    }
+
     const groundRate = 1 - Math.exp(-dt * 16);
     for (const id in serverEnemies) {
         const e = serverEnemies[id];
-        if ((e.kind || 'rarebot') !== 'mapbot') continue;
+        const ek = e.kind || 'rarebot';
+        if (ek !== 'mapbot' && ek !== 'purgation') continue;
         const key = `enemy:${id}`;
         let gAnim = clawGroundAnims.get(key);
         const gTarget = (e.clawsGround || gkNowMs < (e.dropslideAnimUntil || 0)) ? 1 : 0;
@@ -4647,6 +4985,38 @@ function update(dt) {
     for (const [key, gAnim] of clawGroundAnims) {
         if (gAnim.seq !== sprintAnimSeq) {
             clawGroundAnims.delete(key);
+        }
+    }
+
+    for (const id in serverEnemies) {
+        const e = serverEnemies[id];
+        if ((e.kind || 'rarebot') !== 'purgation' || !e.surgeDashing) continue;
+        e._surgeAfterimageAccum = (e._surgeAfterimageAccum || 0) + dt;
+        if (e._surgeAfterimageAccum >= 0.022) {
+            e._surgeAfterimageAccum = 0;
+            const ew = e.width || 48;
+            const eh = e.height || 48;
+            purgationSurgeAfterimages.push({
+                x: (e.renderX ?? e.x) + ew * 0.5,
+                y: (e.renderY ?? e.y) + eh * 0.5,
+                angle: e.renderAngle ?? e.angle ?? 0,
+                size: ew * (e.scale || 1),
+                age: 0,
+                life: 0.28
+            });
+        }
+    }
+    for (let i = purgationSurgeAfterimages.length - 1; i >= 0; i--) {
+        const ai = purgationSurgeAfterimages[i];
+        ai.age += dt;
+        if (ai.age >= ai.life) {
+            purgationSurgeAfterimages[i] = purgationSurgeAfterimages[purgationSurgeAfterimages.length - 1];
+            purgationSurgeAfterimages.pop();
+        }
+    }
+    for (const [tid, tether] of purgationSurgeTethers) {
+        if (gkNowMs >= tether.expiresAt) {
+            purgationSurgeTethers.delete(tid);
         }
     }
 
@@ -6209,8 +6579,57 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
 
 let beamerPurpleAssetsCache = null;
 let beamerRedAssetsCache = null;
+let beamerPurgationCoreAssetsCache = null;
 
-function getBeamerBeamAssets(isRarebot = false) {
+function getBeamerBeamAssets(beamType = false) {
+    if (beamType === 'purgation-core') {
+        if (beamerPurgationCoreAssetsCache) return beamerPurgationCoreAssetsCache;
+
+        const strip = document.createElement('canvas');
+        strip.width = 56;
+        strip.height = 64;
+        const sCtx = strip.getContext('2d');
+        sCtx.fillStyle = 'rgba(130, 8, 22, 0.38)';
+        sCtx.fillRect(2, 0, 52, 64);
+        sCtx.fillStyle = 'rgba(214, 16, 40, 0.78)';
+        sCtx.fillRect(12, 0, 32, 64);
+        sCtx.fillStyle = 'rgba(255, 62, 84, 0.94)';
+        sCtx.fillRect(20, 0, 16, 64);
+        sCtx.fillStyle = '#ffe6ea';
+        sCtx.fillRect(24.5, 0, 7, 64);
+
+        const startGlow = document.createElement('canvas');
+        startGlow.width = 42;
+        startGlow.height = 42;
+        const sgCtx = startGlow.getContext('2d');
+        sgCtx.fillStyle = 'rgba(255, 38, 62, 0.86)';
+        sgCtx.beginPath();
+        sgCtx.arc(21, 21, 16, 0, Math.PI * 2);
+        sgCtx.fill();
+        sgCtx.fillStyle = '#ffe8ec';
+        sgCtx.beginPath();
+        sgCtx.arc(21, 21, 7.5, 0, Math.PI * 2);
+        sgCtx.fill();
+
+        const endGlow = document.createElement('canvas');
+        endGlow.width = 64;
+        endGlow.height = 64;
+        const egCtx = endGlow.getContext('2d');
+        egCtx.fillStyle = 'rgba(235, 22, 46, 0.68)';
+        egCtx.beginPath();
+        egCtx.arc(32, 32, 24, 0, Math.PI * 2);
+        egCtx.fill();
+        egCtx.fillStyle = '#ffdce2';
+        egCtx.beginPath();
+        egCtx.arc(32, 32, 10.5, 0, Math.PI * 2);
+        egCtx.fill();
+
+        const bundle = { strip, startGlow, endGlow };
+        beamerPurgationCoreAssetsCache = bundle;
+        return bundle;
+    }
+
+    const isRarebot = Boolean(beamType);
     if (isRarebot && beamerRedAssetsCache) return beamerRedAssetsCache;
     if (!isRarebot && beamerPurpleAssetsCache) return beamerPurpleAssetsCache;
 
@@ -6257,6 +6676,252 @@ function getBeamerBeamAssets(isRarebot = false) {
     return bundle;
 }
 
+function drawPurgationHand(targetCtx, hx, hy, handAngle, size) {
+    targetCtx.save();
+    targetCtx.translate(hx, hy);
+    targetCtx.rotate(handAngle);
+    const r = size * 0.5;
+    targetCtx.fillStyle = '#1b1b22';
+    targetCtx.strokeStyle = '#000000';
+    targetCtx.lineWidth = Math.max(1.8, size * 0.16);
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, r, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.stroke();
+    targetCtx.fillStyle = '#b81226';
+    targetCtx.beginPath();
+    targetCtx.arc(0, -r * 0.25, r * 0.42, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.restore();
+}
+
+function drawPurgationSledgeAndHands(targetCtx, B, scale, opts) {
+    if (!isSpriteReady(purgationSledgeImg)) return;
+    const sSize = getSpriteSize(purgationSledgeImg);
+    const sh = 1.66 * B;
+    const sw = sh * (sSize.w / Math.max(1, sSize.h));
+    const behind = Boolean(opts && opts.behind);
+    const swingEntry = opts ? opts.swingEntry : null;
+    const sledgeCharge = opts ? Math.max(0, Math.min(1, opts.sledgeCharge || 0)) : 0;
+    const sledgeSpin = opts ? Math.max(0, Math.min(1, opts.sledgeSpin || 0)) : 0;
+    const hammerBlockBlend = opts ? Math.max(0, Math.min(1, opts.hammerBlockBlend || 0)) : 0;
+    const hammerBlockFlash = opts ? Math.max(0, Math.min(1, opts.hammerBlockFlash || 0)) : 0;
+    const strideSin = opts ? (opts.strideSin || 0) : 0;
+    const nowMs = opts ? (opts.nowMs || 0) : 0;
+
+    const isSwingingNormal = Boolean(swingEntry && typeof swingEntry === 'object' && swingEntry.sledge && !swingEntry.heavy);
+    const isHeavySlamFlash = Boolean(swingEntry && typeof swingEntry === 'object' && swingEntry.sledge && swingEntry.heavy);
+    const isActiveForeground = sledgeSpin > 0.005 || isSwingingNormal || isHeavySlamFlash || hammerBlockBlend > 0.01;
+    if (behind && isActiveForeground) return;
+    if (!behind && !isActiveForeground) return;
+
+    const handSize = 0.26 * B;
+    const gripOffsetLower = 0.34 * sh;
+    const gripOffsetUpper = 0.08 * sh;
+    const idleRot = -2.56;
+    const idleCx = 0.42 * B;
+    const idleCy = 0.76 * B;
+
+    if (sledgeSpin > 0.005) {
+        const spinIntro = Math.min(1, sledgeSpin / 0.24);
+        const introEase = spinIntro * spinIntro * (3 - 2 * spinIntro);
+        const pivotX = 0.24 * B;
+        const pivotY = -0.78 * B;
+        const spinRotPose = 0.32;
+        const targetCx = pivotX + Math.sin(spinRotPose) * 0.24 * sh;
+        const targetCy = pivotY - Math.cos(spinRotPose) * 0.24 * sh;
+        const hammerRot = idleRot * (1 - introEase) + spinRotPose * introEase;
+        const cx = idleCx * (1 - introEase) + targetCx * introEase;
+        const cy = idleCy * (1 - introEase) + targetCy * introEase;
+        const hx1 = cx - Math.sin(hammerRot) * gripOffsetLower;
+        const hy1 = cy + Math.cos(hammerRot) * gripOffsetLower;
+        const hx2 = cx - Math.sin(hammerRot) * gripOffsetUpper;
+        const hy2 = cy + Math.cos(hammerRot) * gripOffsetUpper;
+
+        targetCtx.save();
+        targetCtx.strokeStyle = `rgba(255, 28, 48, ${(0.48 * Math.sin(sledgeSpin * Math.PI) + 0.36 * introEase).toFixed(3)})`;
+        targetCtx.lineWidth = Math.max(3, B * 0.14);
+        targetCtx.beginPath();
+        targetCtx.arc(0, 0, 1.36 * B, -Math.PI * 0.92, -Math.PI * 0.08);
+        targetCtx.stroke();
+        targetCtx.restore();
+
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(hammerRot);
+        targetCtx.shadowColor = 'rgba(255, 22, 46, 0.95)';
+        targetCtx.shadowBlur = (10 + 8 * Math.sin(sledgeSpin * Math.PI)) * scale;
+        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        targetCtx.restore();
+
+        drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
+        drawPurgationHand(targetCtx, hx2, hy2, hammerRot, handSize);
+        return;
+    }
+
+    if (isHeavySlamFlash) {
+        const elapsed = Math.max(0, nowMs - swingEntry.at);
+        const p = Math.min(1, elapsed / 400);
+        const rawPull = p < 0.24 ? (p / 0.24) : (1 - (p - 0.24) / 0.76);
+        const pullBack = rawPull * rawPull * (3 - 2 * rawPull);
+        const hammerRot = -0.22 * pullBack + idleRot * (1 - pullBack);
+        const cx = idleCx * (1 - pullBack) + 0.12 * B * pullBack;
+        const cy = idleCy * (1 - pullBack) - 0.72 * B * pullBack;
+        const hx1 = cx - Math.sin(hammerRot) * gripOffsetLower;
+        const hy1 = cy + Math.cos(hammerRot) * gripOffsetLower;
+        const hx2 = cx - Math.sin(hammerRot) * gripOffsetUpper;
+        const hy2 = cy + Math.cos(hammerRot) * gripOffsetUpper;
+
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(hammerRot);
+        targetCtx.shadowColor = 'rgba(255, 26, 48, 0.92)';
+        targetCtx.shadowBlur = 12 * scale * pullBack;
+        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        targetCtx.restore();
+
+        drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
+        drawPurgationHand(targetCtx, hx2, hy2, hammerRot, handSize);
+        return;
+    }
+
+    if (isSwingingNormal) {
+        const elapsed = Math.max(0, nowMs - swingEntry.at);
+        const p = Math.min(1, elapsed / 340);
+        let hammerRot = idleRot;
+        let cx = idleCx;
+        let cy = idleCy;
+        if (p < 0.22) {
+            const t = p / 0.22;
+            const e = 1 - (1 - t) * (1 - t);
+            hammerRot = idleRot - 0.34 * e;
+            cx = idleCx + 0.14 * e * B;
+            cy = idleCy - 0.16 * e * B;
+        } else if (p < 0.58) {
+            const t = (p - 0.22) / 0.36;
+            const e = 1 - Math.pow(1 - t, 2.4);
+            hammerRot = (idleRot - 0.34) - 3.75 * e;
+            const arcAng = 0.78 - e * 2.75;
+            cx = Math.cos(arcAng) * 0.76 * B;
+            cy = Math.sin(arcAng) * 0.76 * B;
+        } else {
+            const t = (p - 0.58) / 0.42;
+            const e = t * t;
+            const startRot = idleRot - 0.34 - 3.75;
+            const endRot = idleRot - Math.PI * 2;
+            hammerRot = startRot + (endRot - startRot) * e;
+            const startCx = Math.cos(-1.97) * 0.76 * B;
+            const startCy = Math.sin(-1.97) * 0.76 * B;
+            cx = startCx + (idleCx - startCx) * e;
+            cy = startCy + (idleCy - startCy) * e;
+        }
+        const hx1 = cx - Math.sin(hammerRot) * gripOffsetLower;
+        const hy1 = cy + Math.cos(hammerRot) * gripOffsetLower;
+        const hx2 = cx - Math.sin(hammerRot) * gripOffsetUpper;
+        const hy2 = cy + Math.cos(hammerRot) * gripOffsetUpper;
+
+        if (p >= 0.20 && p <= 0.68) {
+            const sa = 1 - Math.abs(p - 0.44) / 0.24;
+            targetCtx.save();
+            targetCtx.strokeStyle = `rgba(255, 36, 54, ${(0.88 * sa).toFixed(3)})`;
+            targetCtx.lineWidth = Math.max(2.6, B * 0.12);
+            targetCtx.beginPath();
+            targetCtx.arc(0, -0.16 * B, 1.18 * B, -Math.PI * 0.88, 0.28);
+            targetCtx.stroke();
+            targetCtx.restore();
+        }
+
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(hammerRot);
+        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        targetCtx.restore();
+
+        drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
+        drawPurgationHand(targetCtx, hx2, hy2, hammerRot, handSize);
+        return;
+    }
+
+    if (hammerBlockBlend > 0.01) {
+        const e = hammerBlockBlend * hammerBlockBlend * (3 - 2 * hammerBlockBlend);
+        const kick = hammerBlockFlash > 0.01 ? Math.sin(hammerBlockFlash * Math.PI) : 0;
+        const guardRot = -1.56 + kick * 0.22;
+        const guardCx = 0.22 * B;
+        const guardCy = -0.82 * B + kick * 0.16 * B;
+        const hammerRot = idleRot * (1 - e) + guardRot * e;
+        const cx = idleCx * (1 - e) + guardCx * e;
+        const cy = idleCy * (1 - e) + guardCy * e;
+        const blockScale = 1 + 0.14 * e + 0.08 * kick;
+        const hx1 = cx - Math.sin(hammerRot) * (gripOffsetLower * blockScale);
+        const hy1 = cy + Math.cos(hammerRot) * (gripOffsetLower * blockScale);
+        const hx2 = cx - Math.sin(hammerRot) * (gripOffsetUpper * blockScale);
+        const hy2 = cy + Math.cos(hammerRot) * (gripOffsetUpper * blockScale);
+
+        targetCtx.save();
+        targetCtx.strokeStyle = `rgba(255, 42, 62, ${(0.68 * e + 0.28 * hammerBlockFlash).toFixed(3)})`;
+        targetCtx.lineWidth = Math.max(3, B * (0.10 + 0.08 * hammerBlockFlash));
+        targetCtx.beginPath();
+        targetCtx.arc(0, -0.36 * B, B * (0.76 + 0.26 * (1 - hammerBlockFlash)), -Math.PI * 0.88, -Math.PI * 0.12);
+        targetCtx.stroke();
+        if (hammerBlockFlash > 0.04) {
+            targetCtx.strokeStyle = `rgba(255, 224, 228, ${(0.88 * hammerBlockFlash).toFixed(3)})`;
+            targetCtx.lineWidth = Math.max(2, B * 0.05 * hammerBlockFlash);
+            targetCtx.beginPath();
+            targetCtx.arc(0, -0.44 * B, B * (0.86 + 0.24 * (1 - hammerBlockFlash)), -Math.PI * 0.80, -Math.PI * 0.20);
+            targetCtx.stroke();
+            for (let sIdx = -2; sIdx <= 2; sIdx++) {
+                const sAng = -Math.PI * 0.5 + sIdx * 0.28;
+                const r0 = B * 0.84;
+                const r1 = B * (1.02 + 0.34 * (1 - hammerBlockFlash));
+                targetCtx.beginPath();
+                targetCtx.moveTo(Math.cos(sAng) * r0, -0.34 * B + Math.sin(sAng) * r0);
+                targetCtx.lineTo(Math.cos(sAng) * r1, -0.34 * B + Math.sin(sAng) * r1);
+                targetCtx.stroke();
+            }
+        }
+        targetCtx.restore();
+
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(hammerRot);
+        targetCtx.scale(blockScale, blockScale);
+        targetCtx.shadowColor = 'rgba(255, 36, 56, 0.98)';
+        targetCtx.shadowBlur = (12 + 18 * Math.max(e * 0.7, hammerBlockFlash)) * scale;
+        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        targetCtx.restore();
+
+        drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize * blockScale);
+        drawPurgationHand(targetCtx, hx2, hy2, hammerRot, handSize * blockScale);
+        return;
+    }
+
+    const chargePull = sledgeCharge > 0.005 ? (0.34 * sledgeCharge) : 0;
+    const shakeAmp = sledgeCharge > 0.6 ? ((sledgeCharge - 0.6) / 0.4) * 0.045 * B : 0;
+    const shakeX = shakeAmp > 0 ? Math.sin(nowMs * 0.15) * shakeAmp : 0;
+    const shakeY = shakeAmp > 0 ? Math.cos(nowMs * 0.18) * shakeAmp : 0;
+    const hammerRot = idleRot + strideSin * 0.06 - chargePull;
+    const cx = idleCx + (chargePull * 0.22) * B + shakeX;
+    const cy = idleCy - (chargePull * 0.18) * B + shakeY;
+    const hx1 = cx - Math.sin(hammerRot) * gripOffsetLower;
+    const hy1 = cy + Math.cos(hammerRot) * gripOffsetLower;
+    const hx2 = cx - Math.sin(hammerRot) * gripOffsetUpper;
+    const hy2 = cy + Math.cos(hammerRot) * gripOffsetUpper;
+
+    targetCtx.save();
+    targetCtx.translate(cx, cy);
+    targetCtx.rotate(hammerRot);
+    if (sledgeCharge > 0.005) {
+        const pulse = 0.72 + 0.28 * Math.sin(nowMs * 0.032);
+        targetCtx.shadowColor = 'rgba(255, 24, 46, 0.96)';
+        targetCtx.shadowBlur = (8 + 18 * sledgeCharge * pulse) * scale;
+    }
+    targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+    targetCtx.restore();
+
+    drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
+    drawPurgationHand(targetCtx, hx2, hy2, hammerRot, handSize);
+}
+
 const pendingEntityLabels = [];
 
 function drawEntityLabel(x, y, sH, label, faction) {
@@ -6284,7 +6949,8 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
         return;
     }
 
-    if (spriteKind === 'mapbot') {
+    if (spriteKind === 'mapbot' || spriteKind === 'purgation') {
+        const isPurg = spriteKind === 'purgation';
         const B = 48 * scale;
         const sprintAnim = entityKey ? sprintAnims.get(entityKey) : null;
         const sprintBlend = sprintAnim ? sprintAnim.blend : 0;
@@ -6310,18 +6976,30 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
         const swingEntry = entityKey ? swingAnims.get(entityKey) : null;
         const isHeavySwing = Boolean(swingEntry && typeof swingEntry === 'object' && swingEntry.heavy);
 
-        ctx.save();
-        ctx.translate(bodyX, bodyY);
-        ctx.rotate(sprintBlend > 0.01 ? (angle + strideSin * 0.075 * sprintBlend) : angle);
-        ctx.imageSmoothingEnabled = true;
-
         const enemyEntity = entityKey && entityKey.startsWith('enemy:') ? serverEnemies[entityKey.slice(6)] : null;
         const heavyCharge = enemyEntity ? Math.max(0, Math.min(1, enemyEntity.heavyClawCharge || 0)) : 0;
+        const sledgeCharge = isPurg && enemyEntity ? Math.max(0, Math.min(1, enemyEntity.sledgeCharge || 0)) : 0;
+        const sledgeSpin = isPurg && enemyEntity ? Math.max(0, Math.min(1, enemyEntity.sledgeSpin || 0)) : 0;
+        const hammerBlockAnim = isPurg && entityKey ? purgationHammerBlockAnims.get(entityKey) : null;
+        const hammerBlockBlend = hammerBlockAnim ? Math.max(0, Math.min(1, hammerBlockAnim.blend || 0)) : 0;
+        const hammerBlockFlash = hammerBlockAnim && hammerBlockAnim.flashAge < hammerBlockAnim.flashLife ? (1 - hammerBlockAnim.flashAge / hammerBlockAnim.flashLife) : 0;
+        const blasterChargeVal = enemyEntity ? Math.max(0, Math.min(1, enemyEntity.blasterCharge || 0)) : 0;
+        const catCharge = isPurg && enemyEntity ? Math.max(0, Math.min(1, enemyEntity.cataclysmCharge || 0)) : 0;
         const gloryKillAnim = entityKey ? mapbotGloryKills.get(entityKey) : null;
         const gkElapsed = gloryKillAnim ? Math.max(0, nowMs - gloryKillAnim.at) : -1;
         const gkActive = Boolean(gloryKillAnim && gkElapsed >= 0 && gkElapsed <= gloryKillAnim.durationMs);
 
-        if (enemyEntity && (enemyEntity.invincible || enemyEntity.speedBoost)) {
+        ctx.save();
+        ctx.translate(bodyX, bodyY);
+        const baseRot = sprintBlend > 0.01 ? (angle + strideSin * 0.075 * sprintBlend) : angle;
+        const spinEase = sledgeSpin > 0.005
+            ? (sledgeSpin < 0.5 ? 2 * sledgeSpin * sledgeSpin : 1 - Math.pow(-2 * sledgeSpin + 2, 2) * 0.5)
+            : 0;
+        const spinRot = spinEase * Math.PI * 2.15;
+        ctx.rotate(baseRot + spinRot);
+        ctx.imageSmoothingEnabled = true;
+
+        if (enemyEntity && (enemyEntity.invincible || enemyEntity.speedBoost || catCharge > 0.005 || sledgeCharge > 0.005)) {
             ctx.save();
             if (enemyEntity.invincible) {
                 const pulse = 0.55 + 0.35 * Math.sin(nowMs * 0.025);
@@ -6333,91 +7011,210 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
             }
             if (enemyEntity.speedBoost) {
                 const spPulse = 0.42 + 0.25 * Math.sin(nowMs * 0.03);
-                ctx.strokeStyle = `rgba(216, 92, 255, ${spPulse.toFixed(3)})`;
+                ctx.strokeStyle = isPurg
+                    ? `rgba(255, 34, 58, ${spPulse.toFixed(3)})`
+                    : `rgba(216, 92, 255, ${spPulse.toFixed(3)})`;
                 ctx.lineWidth = Math.max(1.8, B * 0.05);
                 ctx.beginPath();
                 ctx.arc(0, 0, B * 0.76, 0, Math.PI * 2);
                 ctx.stroke();
             }
+            if (catCharge > 0.005) {
+                const cPulse = 0.72 + 0.28 * Math.sin(nowMs * 0.034);
+                ctx.strokeStyle = `rgba(255, 28, 48, ${(0.35 + 0.6 * catCharge * cPulse).toFixed(3)})`;
+                ctx.lineWidth = Math.max(2.4, B * (0.05 + 0.06 * catCharge));
+                ctx.beginPath();
+                ctx.arc(0, 0, B * (0.85 - 0.18 * catCharge), nowMs * 0.012, nowMs * 0.012 + Math.PI * 1.45);
+                ctx.stroke();
+            }
+            if (sledgeCharge > 0.005) {
+                const sPulse = 0.74 + 0.26 * Math.sin(nowMs * 0.038);
+                ctx.strokeStyle = `rgba(255, 20, 44, ${(0.42 + 0.54 * sledgeCharge * sPulse).toFixed(3)})`;
+                ctx.lineWidth = Math.max(2.6, B * (0.055 + 0.065 * sledgeCharge));
+                ctx.beginPath();
+                ctx.arc(0, 0, B * (0.72 + 0.34 * sledgeCharge), -nowMs * 0.014, -nowMs * 0.014 + Math.PI * 1.55);
+                ctx.stroke();
+            }
             ctx.restore();
+        }
+
+        if (isPurg) {
+            drawPurgationSledgeAndHands(ctx, B, scale, { behind: true, swingEntry, sledgeCharge, sledgeSpin, hammerBlockBlend, hammerBlockFlash, strideSin, nowMs });
         }
 
         const leftSprintPump = strideSin * 3.0 * sprintBlend * scale;
         const rightSprintPump = -strideSin * 3.0 * sprintBlend * scale;
-        if (mapbotBlasterSide1Img.complete && mapbotBlasterSide1Img.naturalWidth > 0) {
-            const bw = 0.5078 * B;
-            const bh = 0.3867 * B;
-            ctx.drawImage(mapbotBlasterSide1Img, -0.7129 * B - bw * 0.5, -0.1387 * B + leftRecoilPx + leftSprintPump - bh * 0.5, bw, bh);
-        }
-        if (mapbotBlasterSide2Img.complete && mapbotBlasterSide2Img.naturalWidth > 0) {
-            const bw = 0.5078 * B;
-            const bh = 0.3867 * B;
-            ctx.drawImage(mapbotBlasterSide2Img, 0.7129 * B - bw * 0.5, -0.1387 * B + rightRecoilPx + rightSprintPump - bh * 0.5, bw, bh);
+        if (isPurg) {
+            if (isSpriteReady(purgationBlastersImg)) {
+                const bSize = getSpriteSize(purgationBlastersImg);
+                const bw = 0.50 * B;
+                const bh = bw * (bSize.h / Math.max(1, bSize.w));
+                const flareTilt = 0.10 * blasterChargeVal;
+                ctx.save();
+                ctx.translate(-0.715 * B, -0.18 * B + leftRecoilPx + leftSprintPump);
+                if (flareTilt > 0.002) {
+                    ctx.rotate(-flareTilt);
+                    ctx.shadowColor = 'rgba(255, 28, 48, 0.9)';
+                    ctx.shadowBlur = 11 * blasterChargeVal * scale;
+                }
+                ctx.drawImage(purgationBlastersImg, -bw * 0.5, -bh * 0.5, bw, bh);
+                ctx.restore();
+
+                ctx.save();
+                ctx.translate(0.715 * B, -0.18 * B + rightRecoilPx + rightSprintPump);
+                if (flareTilt > 0.002) {
+                    ctx.rotate(flareTilt);
+                    ctx.shadowColor = 'rgba(255, 28, 48, 0.9)';
+                    ctx.shadowBlur = 11 * blasterChargeVal * scale;
+                }
+                ctx.scale(-1, 1);
+                ctx.drawImage(purgationBlastersImg, -bw * 0.5, -bh * 0.5, bw, bh);
+                ctx.restore();
+            }
+        } else {
+            if (mapbotBlasterSide1Img.complete && mapbotBlasterSide1Img.naturalWidth > 0) {
+                const bw = 0.5078 * B;
+                const bh = 0.3867 * B;
+                ctx.drawImage(mapbotBlasterSide1Img, -0.7129 * B - bw * 0.5, -0.1387 * B + leftRecoilPx + leftSprintPump - bh * 0.5, bw, bh);
+            }
+            if (mapbotBlasterSide2Img.complete && mapbotBlasterSide2Img.naturalWidth > 0) {
+                const bw = 0.5078 * B;
+                const bh = 0.3867 * B;
+                ctx.drawImage(mapbotBlasterSide2Img, 0.7129 * B - bw * 0.5, -0.1387 * B + rightRecoilPx + rightSprintPump - bh * 0.5, bw, bh);
+            }
         }
 
-        if (mapbotImg.complete && mapbotImg.naturalWidth > 0) {
-            ctx.drawImage(mapbotImg, -B * 0.5, -B * 0.5, B, B);
+        const bodySpr = isPurg ? purgationImg : mapbotImg;
+        if (isSpriteReady(bodySpr)) {
+            ctx.drawImage(bodySpr, -B * 0.5, -B * 0.5, B, B);
         } else {
-            ctx.fillStyle = '#a824ff';
+            ctx.fillStyle = isPurg ? '#141418' : '#a824ff';
             ctx.beginPath();
             ctx.arc(0, 0, B * 0.5, 0, Math.PI * 2);
             ctx.fill();
+            if (isPurg) {
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = Math.max(2, B * 0.06);
+                ctx.stroke();
+                ctx.fillStyle = '#8e0b19';
+                ctx.beginPath();
+                ctx.arc(0, -B * 0.14, B * 0.19, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
 
-        const cw = 0.5 * B;
-        const ch = 0.1719 * B;
-        if (mapbotCoreImg.complete && mapbotCoreImg.naturalWidth > 0) {
-            ctx.drawImage(mapbotCoreImg, -cw * 0.5, -0.5098 * B - ch * 0.5, cw, ch);
+        if (isPurg) {
+            const coreSpr = purgationCoreImg;
+            const cScale = 1 + 0.36 * catCharge;
+            ctx.save();
+            ctx.translate(0, -0.5098 * B);
+            ctx.scale(cScale, cScale);
+            if (catCharge > 0.005) {
+                ctx.shadowColor = 'rgba(255, 22, 46, 0.96)';
+                ctx.shadowBlur = (8 + 18 * catCharge) * scale;
+            }
+            if (isSpriteReady(coreSpr)) {
+                const cSize = getSpriteSize(coreSpr);
+                const cw = 0.54 * B;
+                const ch = cw * (cSize.h / Math.max(1, cSize.w));
+                ctx.drawImage(coreSpr, -cw * 0.5, -ch * 0.5, cw, ch);
+            } else {
+                const cw = 0.54 * B;
+                const ch = 0.22 * B;
+                ctx.fillStyle = '#cf1024';
+                ctx.strokeStyle = '#0a0a0e';
+                ctx.lineWidth = Math.max(1.2, B * 0.04);
+                ctx.beginPath();
+                ctx.roundRect(-cw * 0.36, -ch * 0.35, cw * 0.72, ch * 0.7, ch * 0.35);
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
         } else {
-            ctx.fillStyle = '#d84aff';
-            ctx.strokeStyle = '#0e0e14';
-            ctx.lineWidth = Math.max(1.2, B * 0.04);
-            ctx.beginPath();
-            ctx.roundRect(-cw * 0.36, -0.5098 * B - ch * 0.35, cw * 0.72, ch * 0.7, ch * 0.35);
-            ctx.fill();
-            ctx.stroke();
+            const cw = 0.5 * B;
+            const ch = 0.1719 * B;
+            if (mapbotCoreImg.complete && mapbotCoreImg.naturalWidth > 0) {
+                ctx.drawImage(mapbotCoreImg, -cw * 0.5, -0.5098 * B - ch * 0.5, cw, ch);
+            } else {
+                ctx.fillStyle = '#d84aff';
+                ctx.strokeStyle = '#0e0e14';
+                ctx.lineWidth = Math.max(1.2, B * 0.04);
+                ctx.beginPath();
+                ctx.roundRect(-cw * 0.36, -0.5098 * B - ch * 0.35, cw * 0.72, ch * 0.7, ch * 0.35);
+                ctx.fill();
+                ctx.stroke();
+            }
         }
 
-        if (mapbotClawsImg.complete && mapbotClawsImg.naturalWidth > 0) {
-            const clw = 1.2305 * B;
-            const clh = 0.3125 * B;
+        const activeClawsImg = isPurg ? purgationClawsImg : mapbotClawsImg;
+        if (isSpriteReady(activeClawsImg)) {
+            const cDims = getSpriteSize(activeClawsImg);
+            const clw = isPurg ? 1.24 * B : 1.2305 * B;
+            const clh = isPurg ? clw * (cDims.h / Math.max(1, cDims.w)) : 0.3125 * B;
+            const clawBaseY = isPurg ? 0.16 : 0.3457;
             if (gkActive) {
                 const hitMs = gloryKillAnim.hitMs || 1700;
                 const durMs = gloryKillAnim.durationMs || 2100;
                 const jawDir = gloryKillAnim.turnDir || 1;
                 let clawLiftScale = 1;
                 let clawXOffset = 0;
-                let clawYOffset = 0.3457 * B;
+                let clawYOffset = clawBaseY * B;
                 let clawRot = 0;
                 let chargeGlow = 0;
                 if (gkElapsed < 240) {
                     if (gkElapsed < 85) {
                         const jp = gkElapsed / 85;
                         const jEase = 1 - Math.pow(1 - jp, 2.4);
-                        clawLiftScale = 1 + 0.14 * jEase;
-                        clawYOffset = (0.3457 - 0.92 * jEase) * B;
+                        clawLiftScale = 1 + (isPurg ? 0.22 : 0.14) * jEase;
+                        clawYOffset = (clawBaseY - (isPurg ? 0.98 : 0.92) * jEase) * B;
                         clawXOffset = jawDir * 0.24 * jEase * B;
                         clawRot = -jawDir * 0.34 * jEase;
-                        chargeGlow = 0.5 * jEase;
+                        chargeGlow = 0.55 * jEase;
                     } else {
                         const rp = (gkElapsed - 85) / 155;
                         const rSmooth = rp * rp * (3 - 2 * rp);
-                        clawLiftScale = 1.14 - 0.10 * rSmooth;
-                        clawYOffset = (-0.5743 + 0.96 * rSmooth) * B;
+                        clawLiftScale = (isPurg ? 1.22 : 1.14) - 0.10 * rSmooth;
+                        clawYOffset = (clawBaseY - (isPurg ? 0.98 : 0.92) + 0.96 * rSmooth) * B;
                         clawXOffset = jawDir * 0.24 * (1 - rSmooth) * B;
                         clawRot = -jawDir * 0.34 * (1 - rSmooth);
-                        chargeGlow = 0.5 * (1 - rSmooth);
+                        chargeGlow = 0.55 * (1 - rSmooth);
                     }
                 } else if (gkElapsed < hitMs) {
-                    const liftT = Math.max(0, Math.min(1, (gkElapsed - 240) / 1210));
-                    const smoothLift = 1 - Math.pow(1 - liftT, 2.2);
-                    clawLiftScale = 1.04 + 0.40 * smoothLift;
-                    clawYOffset = (0.3857 + 0.22 * smoothLift) * B;
-                    chargeGlow = smoothLift;
-                    if (gkElapsed >= 1600) {
-                        const cockT = (gkElapsed - 1600) / 100;
-                        clawLiftScale += 0.08 * cockT;
-                        clawYOffset += 0.08 * B * cockT;
+                    if (isPurg) {
+                        if (gkElapsed < 900) {
+                            const flexT = (gkElapsed - 240) / 660;
+                            const pulse = Math.sin(flexT * Math.PI * 2);
+                            clawLiftScale = 1.12 + 0.14 * Math.abs(pulse);
+                            clawYOffset = (clawBaseY + 0.08 + 0.08 * pulse) * B;
+                            clawRot = -jawDir * 0.16 * pulse;
+                            chargeGlow = 0.35 + 0.25 * Math.abs(pulse);
+                        } else {
+                            const windT = Math.max(0, Math.min(1, (gkElapsed - 900) / (hitMs - 900)));
+                            const smoothWind = windT * windT * (3 - 2 * windT);
+                            const tremble = windT > 0.5 ? Math.sin(gkElapsed * 0.14) * 0.045 * B * ((windT - 0.5) * 2) : 0;
+                            clawLiftScale = 1.12 + 0.48 * smoothWind;
+                            clawYOffset = (clawBaseY + 0.08 + 0.32 * smoothWind) * B;
+                            clawXOffset = tremble;
+                            chargeGlow = 0.45 + 0.55 * smoothWind;
+                            ctx.save();
+                            ctx.strokeStyle = `rgba(255, 24, 46, ${(0.25 + 0.65 * smoothWind).toFixed(3)})`;
+                            ctx.lineWidth = Math.max(2, B * (0.04 + 0.06 * smoothWind));
+                            ctx.beginPath();
+                            ctx.arc(0, 0, B * (1.12 - 0.48 * smoothWind), gkElapsed * 0.012, gkElapsed * 0.012 + Math.PI * 1.45);
+                            ctx.stroke();
+                            ctx.restore();
+                        }
+                    } else {
+                        const liftT = Math.max(0, Math.min(1, (gkElapsed - 240) / 1210));
+                        const smoothLift = 1 - Math.pow(1 - liftT, 2.2);
+                        clawLiftScale = 1.04 + 0.40 * smoothLift;
+                        clawYOffset = (clawBaseY + 0.04 + 0.22 * smoothLift) * B;
+                        chargeGlow = smoothLift;
+                        if (gkElapsed >= 1600) {
+                            const cockT = (gkElapsed - 1600) / 100;
+                            clawLiftScale += 0.08 * cockT;
+                            clawYOffset += 0.08 * B * cockT;
+                        }
                     }
                 } else {
                     const slamDur = Math.max(1, durMs - hitMs);
@@ -6425,14 +7222,14 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                     if (slamP < 0.28) {
                         const s = slamP / 0.28;
                         const ease = 1 - Math.pow(1 - s, 3);
-                        clawLiftScale = 1.52 - 0.52 * ease;
-                        clawYOffset = (0.6857 - 1.40 * ease) * B;
+                        clawLiftScale = (isPurg ? 1.60 : 1.52) - (isPurg ? 0.56 : 0.52) * ease;
+                        clawYOffset = (clawBaseY + 0.38 - 1.46 * ease) * B;
                         chargeGlow = 1;
                     } else {
                         const r = (slamP - 0.28) / 0.72;
                         const easeOut = 1 - r * r;
                         clawLiftScale = 1.0;
-                        clawYOffset = (-0.7143 + 1.06 * (1 - easeOut)) * B;
+                        clawYOffset = (clawBaseY - 1.08 + 1.08 * (1 - easeOut)) * B;
                         chargeGlow = (1 - r) * 0.6;
                     }
                 }
@@ -6441,21 +7238,33 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 if (clawRot !== 0) ctx.rotate(clawRot);
                 ctx.scale(clawLiftScale, clawLiftScale);
                 if (chargeGlow > 0.05) {
-                    ctx.shadowColor = 'rgba(220, 72, 255, 0.9)';
-                    ctx.shadowBlur = 14 * chargeGlow * scale;
+                    ctx.shadowColor = isPurg ? 'rgba(255, 22, 46, 0.96)' : 'rgba(220, 72, 255, 0.9)';
+                    ctx.shadowBlur = (isPurg ? 16 : 14) * chargeGlow * scale;
                 }
-                ctx.drawImage(mapbotClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
+                ctx.drawImage(activeClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
                 ctx.restore();
 
-                if (gkElapsed >= hitMs && gkElapsed < hitMs + 220) {
-                    const sp = (gkElapsed - hitMs) / 220;
+                if (gkElapsed >= hitMs && gkElapsed < hitMs + 240) {
+                    const sp = (gkElapsed - hitMs) / 240;
                     const sa = 1 - sp;
                     ctx.save();
-                    ctx.strokeStyle = `rgba(240, 128, 255, ${(0.95 * sa).toFixed(3)})`;
-                    ctx.lineWidth = Math.max(2.5, B * 0.11 * (1 - sp * 0.5));
+                    ctx.strokeStyle = isPurg
+                        ? `rgba(255, 36, 54, ${(0.96 * sa).toFixed(3)})`
+                        : `rgba(240, 128, 255, ${(0.95 * sa).toFixed(3)})`;
+                    ctx.lineWidth = Math.max(2.5, B * (isPurg ? 0.13 : 0.11) * (1 - sp * 0.5));
                     ctx.beginPath();
-                    ctx.arc(0, -0.32 * B, B * (0.48 + sp * 0.55), -Math.PI * 0.92, -Math.PI * 0.08);
+                    ctx.arc(0, -0.32 * B, B * (0.48 + sp * (isPurg ? 0.68 : 0.55)), -Math.PI * 0.92, -Math.PI * 0.08);
                     ctx.stroke();
+                    if (isPurg) {
+                        ctx.strokeStyle = `rgba(255, 190, 198, ${(0.88 * sa).toFixed(3)})`;
+                        ctx.lineWidth = Math.max(2, B * 0.065 * (1 - sp * 0.5));
+                        ctx.beginPath();
+                        ctx.moveTo(-0.46 * B, -0.78 * B);
+                        ctx.lineTo(0.46 * B, -0.18 * B);
+                        ctx.moveTo(0.46 * B, -0.78 * B);
+                        ctx.lineTo(-0.46 * B, -0.18 * B);
+                        ctx.stroke();
+                    }
                     ctx.restore();
                 }
             } else if (heavyCharge > 0.005) {
@@ -6464,17 +7273,17 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 const shakeAmp = heavyCharge > 0.65 ? ((heavyCharge - 0.65) / 0.35) * 0.055 * B : 0;
                 const shakeX = shakeAmp > 0 ? Math.sin(nowMs * 0.14) * shakeAmp : 0;
                 const shakeY = shakeAmp > 0 ? Math.cos(nowMs * 0.17) * shakeAmp : 0;
-                const clawLiftScale = 1 + 0.48 * ease;
-                const clawYOffset = (0.3457 + 0.42 * ease) * B;
-                const glowColor = faction === 'rarebot'
-                    ? 'rgba(255, 58, 58, 0.95)'
+                const clawLiftScale = 1 + (isPurg ? 0.34 : 0.48) * ease;
+                const clawYOffset = (clawBaseY + (isPurg ? 0.28 : 0.42) * ease) * B;
+                const glowColor = isPurg || faction === 'rarebot'
+                    ? 'rgba(255, 28, 48, 0.96)'
                     : (faction === 'goodbot' ? 'rgba(216, 92, 255, 0.95)' : 'rgba(228, 76, 255, 0.95)');
                 ctx.save();
                 ctx.translate(shakeX, clawYOffset + shakeY);
                 ctx.scale(clawLiftScale, clawLiftScale);
                 ctx.shadowColor = glowColor;
                 ctx.shadowBlur = (8 + 18 * ease * pulse) * scale;
-                ctx.drawImage(mapbotClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
+                ctx.drawImage(activeClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
                 ctx.restore();
 
                 ctx.save();
@@ -6486,39 +7295,41 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 ctx.stroke();
                 ctx.restore();
             } else if (blockBlend > 0.01) {
-                const natW = mapbotClawsImg.naturalWidth;
-                const natH = mapbotClawsImg.naturalHeight;
+                const natW = cDims.w;
+                const natH = cDims.h;
                 const halfNatW = natW * 0.5;
                 const halfClw = clw * 0.5;
-                const clawCy = (0.3457 - 0.94 * blockBlend) * B - clawLungePx;
+                const clawCy = (clawBaseY - (isPurg ? 0.66 : 0.94) * blockBlend) * B - clawLungePx;
                 const inwardShift = 0.19 * B * blockBlend;
                 const tiltAngle = 0.44 * blockBlend;
 
                 ctx.save();
                 ctx.translate(-halfClw * 0.5 + inwardShift, clawCy);
                 ctx.rotate(tiltAngle);
-                ctx.drawImage(mapbotClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                ctx.drawImage(activeClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
                 ctx.restore();
 
                 ctx.save();
                 ctx.translate(halfClw * 0.5 - inwardShift, clawCy);
                 ctx.rotate(-tiltAngle);
-                ctx.drawImage(mapbotClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                ctx.drawImage(activeClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
                 ctx.restore();
 
                 ctx.save();
-                ctx.strokeStyle = `rgba(224, 96, 255, ${(0.55 * blockBlend).toFixed(3)})`;
+                ctx.strokeStyle = isPurg
+                    ? `rgba(255, 42, 62, ${(0.62 * blockBlend).toFixed(3)})`
+                    : `rgba(224, 96, 255, ${(0.55 * blockBlend).toFixed(3)})`;
                 ctx.lineWidth = Math.max(1.8, B * 0.055);
                 ctx.beginPath();
                 ctx.arc(0, -0.18 * B, B * 0.58, -Math.PI * 0.84, -Math.PI * 0.16);
                 ctx.stroke();
                 ctx.restore();
             } else if (groundBlend > 0.01 && Math.abs(swingOffset || 0) < 0.12) {
-                const natW = mapbotClawsImg.naturalWidth;
-                const natH = mapbotClawsImg.naturalHeight;
+                const natW = cDims.w;
+                const natH = cDims.h;
                 const halfNatW = natW * 0.5;
                 const halfClw = clw * 0.5;
-                const clawCy = (0.3457 - 0.56 * groundBlend) * B - clawLungePx;
+                const clawCy = (clawBaseY - (isPurg ? 0.36 : 0.56) * groundBlend) * B - clawLungePx;
                 const outwardShift = 0.14 * B * groundBlend;
                 const outwardTilt = 0.24 * groundBlend;
                 const pressScaleX = 1 + 0.06 * groundBlend;
@@ -6538,31 +7349,31 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 ctx.translate(-halfClw * 0.5 - outwardShift, clawCy);
                 ctx.rotate(-outwardTilt);
                 ctx.scale(pressScaleX, pressScaleY);
-                ctx.drawImage(mapbotClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                ctx.drawImage(activeClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
                 ctx.restore();
 
                 ctx.save();
                 ctx.translate(halfClw * 0.5 + outwardShift, clawCy);
                 ctx.rotate(outwardTilt);
                 ctx.scale(pressScaleX, pressScaleY);
-                ctx.drawImage(mapbotClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                ctx.drawImage(activeClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
                 ctx.restore();
             } else {
                 const heavyScale = isHeavySwing ? (1 + 0.28 * Math.max(0, Math.min(1, swingOffset || 0))) : 1;
                 if (isHeavySwing && heavyScale > 1.01) {
-                    const cy = 0.3457 * B - clawLungePx;
+                    const cy = clawBaseY * B - clawLungePx;
                     ctx.save();
                     ctx.translate(0, cy);
                     ctx.scale(heavyScale, heavyScale);
-                    ctx.shadowColor = faction === 'rarebot' ? 'rgba(255, 58, 58, 0.95)' : 'rgba(232, 92, 255, 0.95)';
+                    ctx.shadowColor = isPurg || faction === 'rarebot' ? 'rgba(255, 32, 52, 0.96)' : 'rgba(232, 92, 255, 0.95)';
                     ctx.shadowBlur = 14 * scale;
-                    ctx.drawImage(mapbotClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
+                    ctx.drawImage(activeClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
                     ctx.restore();
                     if ((swingOffset || 0) > 0.25) {
                         const sa = Math.min(1, ((swingOffset || 0) - 0.25) / 1.1);
                         ctx.save();
-                        ctx.strokeStyle = faction === 'rarebot'
-                            ? `rgba(255, 110, 110, ${(0.92 * sa).toFixed(3)})`
+                        ctx.strokeStyle = isPurg || faction === 'rarebot'
+                            ? `rgba(255, 62, 78, ${(0.94 * sa).toFixed(3)})`
                             : `rgba(242, 132, 255, ${(0.92 * sa).toFixed(3)})`;
                         ctx.lineWidth = Math.max(2.6, B * 0.11);
                         ctx.beginPath();
@@ -6571,9 +7382,13 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                         ctx.restore();
                     }
                 } else {
-                    ctx.drawImage(mapbotClawsImg, -clw * 0.5, 0.3457 * B - clawLungePx - clh * 0.5, clw, clh);
+                    ctx.drawImage(activeClawsImg, -clw * 0.5, clawBaseY * B - clawLungePx - clh * 0.5, clw, clh);
                 }
             }
+        }
+
+        if (isPurg) {
+            drawPurgationSledgeAndHands(ctx, B, scale, { behind: false, swingEntry, sledgeCharge, sledgeSpin, hammerBlockBlend, hammerBlockFlash, strideSin, nowMs });
         }
 
         if (blockAnim && blockAnim.flashAge < blockAnim.flashLife) {
@@ -6583,7 +7398,9 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
             ctx.save();
             ctx.strokeStyle = isParryFlash
                 ? `rgba(255, 224, 92, ${(0.95 * alpha).toFixed(3)})`
-                : `rgba(232, 130, 255, ${(0.88 * alpha).toFixed(3)})`;
+                : (isPurg
+                    ? `rgba(255, 48, 64, ${(0.90 * alpha).toFixed(3)})`
+                    : `rgba(232, 130, 255, ${(0.88 * alpha).toFixed(3)})`);
             ctx.lineWidth = (isParryFlash ? 4.2 : 3) * scale;
             ctx.beginPath();
             ctx.arc(0, -0.18 * B, B * (0.62 + fp * (isParryFlash ? 0.5 : 0.25)), -Math.PI * 0.9, -Math.PI * 0.1);
@@ -7021,37 +7838,134 @@ function render() {
             drawT5Aura((p.renderX ?? p.x) + pw * 0.5, (p.renderY ?? p.y) + ph * 0.5);
         }
         const mapbotAuraR = 2 * (WORLD.MAP.tileSize || 64);
+        const purgationAuraR = 4 * (WORLD.MAP.tileSize || 64);
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
-            if ((e.kind || 'rarebot') !== 'mapbot' || e.airborne) continue;
+            const ek = e.kind || 'rarebot';
+            if ((ek !== 'mapbot' && ek !== 'purgation') || e.airborne) continue;
+            const isPurg = ek === 'purgation';
+            const auraR = isPurg ? purgationAuraR : mapbotAuraR;
             const ew = e.width || 48;
             const eh = e.height || 48;
             const ax = (e.renderX ?? e.x) + ew * 0.5 - camX;
             const ay = (e.renderY ?? e.y) + eh * 0.5 - camY;
-            if (ax + mapbotAuraR < -20 || ax - mapbotAuraR > camW + 20 || ay + mapbotAuraR < -20 || ay - mapbotAuraR > camH + 20) continue;
-            const eFac = e.faction || 'mapbot';
+            if (ax + auraR < -20 || ax - auraR > camW + 20 || ay + auraR < -20 || ay - auraR > camH + 20) continue;
+            const eFac = e.faction || (isPurg ? 'rarebot' : 'mapbot');
             ctx.save();
-            if (eFac === 'rarebot') {
-                ctx.fillStyle = 'rgba(240, 0, 0, 0.12)';
-                ctx.strokeStyle = 'rgba(255, 58, 58, 0.38)';
-            } else if (eFac === 'goodbot') {
-                ctx.fillStyle = 'rgba(184, 51, 255, 0.11)';
-                ctx.strokeStyle = 'rgba(218, 130, 255, 0.34)';
+            if (isPurg) {
+                const catC = Math.max(0, Math.min(1, Number(e.cataclysmCharge) || 0));
+                const coreBeamActive = Boolean(e.coreBeaming);
+                const auraPulse = 0.5 + 0.5 * Math.sin(nowMs * 0.0045);
+                const wavePhase = (nowMs * 0.00072) % 1;
+                ctx.fillStyle = (catC > 0.005 || coreBeamActive)
+                    ? `rgba(185, 8, 24, ${(0.17 + 0.14 * Math.max(catC, coreBeamActive ? 0.9 : 0)).toFixed(3)})`
+                    : `rgba(175, 10, 26, ${(0.13 + 0.04 * auraPulse).toFixed(3)})`;
+                ctx.strokeStyle = (catC > 0.005 || coreBeamActive)
+                    ? `rgba(255, 34, 52, ${(0.5 + 0.45 * Math.max(catC, coreBeamActive ? 0.9 : 0)).toFixed(3)})`
+                    : `rgba(255, 38, 58, ${(0.40 + 0.14 * auraPulse).toFixed(3)})`;
+                ctx.lineWidth = (catC > 0.005 || coreBeamActive) ? 3.2 : 2.2;
+                ctx.beginPath();
+                ctx.arc(ax, ay, auraR, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.strokeStyle = `rgba(255, 42, 62, ${(0.24 * (1 - wavePhase)).toFixed(3)})`;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.arc(ax, ay, auraR * (0.28 + 0.72 * wavePhase), 0, Math.PI * 2);
+                ctx.stroke();
+                if (catC > 0.005) {
+                    ctx.strokeStyle = `rgba(255, 28, 44, ${(0.28 + 0.52 * catC).toFixed(3)})`;
+                    ctx.setLineDash([12, 8]);
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(ax, ay, auraR * (0.3 + 0.7 * catC), nowMs * 0.008, nowMs * 0.008 + Math.PI * 2);
+                    ctx.stroke();
+                }
             } else {
-                ctx.fillStyle = 'rgba(224, 64, 255, 0.12)';
-                ctx.strokeStyle = 'rgba(232, 112, 255, 0.38)';
+                if (eFac === 'rarebot') {
+                    ctx.fillStyle = 'rgba(240, 0, 0, 0.12)';
+                    ctx.strokeStyle = 'rgba(255, 58, 58, 0.38)';
+                } else if (eFac === 'goodbot') {
+                    ctx.fillStyle = 'rgba(184, 51, 255, 0.11)';
+                    ctx.strokeStyle = 'rgba(218, 130, 255, 0.34)';
+                } else {
+                    ctx.fillStyle = 'rgba(224, 64, 255, 0.12)';
+                    ctx.strokeStyle = 'rgba(232, 112, 255, 0.38)';
+                }
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(ax, ay, auraR, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
             }
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(ax, ay, mapbotAuraR, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+            ctx.restore();
+        }
+
+        if (purgationSurgeTethers.size > 0) {
+            ctx.save();
+            for (const [eid, tether] of purgationSurgeTethers) {
+                const e = serverEnemies[eid];
+                const ew = e ? (e.width || 48) : 48;
+                const eh = e ? (e.height || 48) : 48;
+                const sx = (e ? ((e.renderX ?? e.x) + ew * 0.5) : tether.startX) - camX;
+                const sy = (e ? ((e.renderY ?? e.y) + eh * 0.5) : tether.startY) - camY;
+                const dx = tether.destX - camX;
+                const dy = tether.destY - camY;
+                const p = Math.max(0, Math.min(1, (nowMs - tether.startedAt) / Math.max(1, tether.durationMs)));
+                ctx.strokeStyle = `rgba(255, 28, 48, ${(0.35 + 0.55 * p).toFixed(3)})`;
+                ctx.lineWidth = 2.5 + 2.5 * p;
+                ctx.setLineDash([14, 9]);
+                ctx.lineDashOffset = -nowMs * 0.14;
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(dx, dy);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.strokeStyle = `rgba(255, 165, 175, ${(0.45 + 0.5 * p).toFixed(3)})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(dx, dy, 26 * (1.25 - 0.5 * p), 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        if (purgationSurgeAfterimages.length > 0) {
+            ctx.save();
+            for (let i = 0; i < purgationSurgeAfterimages.length; i++) {
+                const ai = purgationSurgeAfterimages[i];
+                const ax = ai.x - camX;
+                const ay = ai.y - camY;
+                if (ax < -90 || ax > camW + 90 || ay < -90 || ay > camH + 90) continue;
+                const alpha = Math.max(0, 1 - ai.age / ai.life);
+                ctx.save();
+                ctx.translate(ax, ay);
+                ctx.rotate(ai.angle);
+                ctx.globalAlpha = 0.52 * alpha;
+                if (isSpriteReady(purgationImg)) {
+                    ctx.drawImage(purgationImg, -ai.size * 0.5, -ai.size * 0.5, ai.size, ai.size);
+                } else {
+                    ctx.fillStyle = '#cc1128';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, ai.size * 0.48, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 0.42 * alpha;
+                ctx.strokeStyle = '#ff2a40';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.arc(0, 0, ai.size * (0.56 + 0.18 * (1 - alpha)), 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
             ctx.restore();
         }
 
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
-            if ((e.kind || 'rarebot') !== 'mapbot') continue;
+            const ek = e.kind || 'rarebot';
+            if (ek !== 'mapbot' && ek !== 'purgation') continue;
+            const isPurg = ek === 'purgation';
             const bc = Number(e.blasterCharge) || 0;
             if (bc <= 0.005) continue;
             const p = Math.max(0, Math.min(1, bc));
@@ -7065,10 +7979,11 @@ function render() {
             const bodyFy = -Math.cos(bodyAng);
             const bodyRx = Math.cos(bodyAng);
             const bodyRy = Math.sin(bodyAng);
-            const fwd = 0.332 * B;
+            const fwd = (isPurg ? 0.35 : 0.332) * B;
             const pulse = 0.8 + 0.2 * Math.sin(nowMs * 0.036);
             const outerAlpha = (0.14 + 0.30 * p) * pulse;
             const innerAlpha = (0.28 + 0.50 * p) * pulse;
+            const maxChargeLen = isPurg ? 1380 : 1250;
             const sides = [
                 { lat: -0.6855 * B, ang: Number.isFinite(e.blasterLeftAngle) ? e.blasterLeftAngle : bodyAng },
                 { lat: 0.6855 * B, ang: Number.isFinite(e.blasterRightAngle) ? e.blasterRightAngle : bodyAng }
@@ -7077,7 +7992,7 @@ function render() {
                 const s = sides[si];
                 const mX = mcx + bodyFx * fwd + bodyRx * s.lat;
                 const mY = mcy + bodyFy * fwd + bodyRy * s.lat;
-                const beamLen = findClientWallDistance(mX, mY, s.ang, 1250);
+                const beamLen = findClientWallDistance(mX, mY, s.ang, maxChargeLen);
                 const sx1 = mX - camX;
                 const sy1 = mY - camY;
                 ctx.save();
@@ -7085,22 +8000,22 @@ function render() {
                 ctx.rotate(s.ang);
                 const outerW = (18 - 5 * p) * (e.scale || 1);
                 ctx.globalAlpha = outerAlpha;
-                if (mapbotChargingLaserImg.complete && mapbotChargingLaserImg.naturalWidth > 0) {
+                if (!isPurg && mapbotChargingLaserImg.complete && mapbotChargingLaserImg.naturalWidth > 0) {
                     ctx.drawImage(mapbotChargingLaserImg, -outerW * 0.5, -beamLen, outerW, beamLen);
                 } else {
-                    ctx.fillStyle = '#d84aff';
+                    ctx.fillStyle = isPurg ? '#d60e26' : '#d84aff';
                     ctx.fillRect(-outerW * 0.5, -beamLen, outerW, beamLen);
                 }
                 ctx.globalAlpha = innerAlpha;
-                ctx.fillStyle = '#f5c2ff';
+                ctx.fillStyle = isPurg ? '#ffb4bd' : '#f5c2ff';
                 const innerW = (2.0 + 2.4 * p) * (e.scale || 1);
                 ctx.fillRect(-innerW * 0.5, -beamLen, innerW, beamLen);
                 ctx.globalAlpha = 0.35 + 0.5 * p;
-                ctx.fillStyle = '#e58cff';
+                ctx.fillStyle = isPurg ? '#ff2a40' : '#e58cff';
                 ctx.beginPath();
                 ctx.arc(0, 0, (4.5 + 5.5 * p) * (e.scale || 1), 0, Math.PI * 2);
                 ctx.fill();
-                ctx.strokeStyle = 'rgba(248, 204, 255, 0.78)';
+                ctx.strokeStyle = isPurg ? 'rgba(255, 165, 175, 0.85)' : 'rgba(248, 204, 255, 0.78)';
                 ctx.lineWidth = 1.6;
                 ctx.beginPath();
                 ctx.arc(0, 0, (14 * (1 - p * 0.65) + 4) * (e.scale || 1), 0, Math.PI * 2);
@@ -7180,6 +8095,7 @@ function render() {
             const beamWidth = Math.max(4, 24 * bulletScale * 1.5);
             const beamerAssets = getBeamerBeamAssets(false);
             const rarebotBeamerAssets = getBeamerBeamAssets(true);
+            const purgCoreBeamerAssets = getBeamerBeamAssets('purgation-core');
             for (let i = 0; i < raycastBeams.length; i++) {
                 const b = raycastBeams[i];
                 const sx1 = b.x1 - camX;
@@ -7196,32 +8112,33 @@ function render() {
                 const beamLen = Math.hypot(dx, dy);
                 if (beamLen < 2) continue;
                 const beamAngle = Math.atan2(dy, dx) + Math.PI / 2;
-                if (b.variant === 'goodbot-beamer' || b.variant === 'rarebot-beamer') {
-                    const isRareBeamer = b.variant === 'rarebot-beamer';
-                    const activeBeamerAssets = isRareBeamer ? rarebotBeamerAssets : beamerAssets;
+                if (b.variant === 'goodbot-beamer' || b.variant === 'rarebot-beamer' || b.variant === 'purgation-core-beamer') {
+                    const isPurgCoreBeam = b.variant === 'purgation-core-beamer';
+                    const isRareBeamer = b.variant === 'rarebot-beamer' || isPurgCoreBeam;
+                    const activeBeamerAssets = isPurgCoreBeam ? purgCoreBeamerAssets : (isRareBeamer ? rarebotBeamerAssets : beamerAssets);
                     const alpha = Math.min(1, Math.max(0, (1 - b.age / b.life) * 1.4));
                     const seed = b.seed || 0;
                     const pulse = Math.sin(nowMs * 0.032 + seed);
                     const pulseScale = (28 + pulse * 4) / 28;
-                    const stripHalfW = 18 * pulseScale;
-                    const startSize = 28 * ((10 + pulse * 1.5) / 10.5);
-                    const endSize = 44 * ((16 + pulse * 2.5) / 16.5);
+                    const stripHalfW = (isPurgCoreBeam ? 27 : 18) * pulseScale;
+                    const startSize = (isPurgCoreBeam ? 40 : 28) * ((10 + pulse * 1.5) / 10.5);
+                    const endSize = (isPurgCoreBeam ? 62 : 44) * ((16 + pulse * 2.5) / 16.5);
                     ctx.save();
                     ctx.globalAlpha = alpha;
                     ctx.translate(sx1, sy1);
                     ctx.rotate(beamAngle);
                     ctx.imageSmoothingEnabled = true;
-                    ctx.drawImage(activeBeamerAssets.strip, 0, 0, 36, 64, -stripHalfW, -beamLen, stripHalfW * 2, beamLen);
+                    ctx.drawImage(activeBeamerAssets.strip, 0, 0, isPurgCoreBeam ? 56 : 36, 64, -stripHalfW, -beamLen, stripHalfW * 2, beamLen);
 
-                    ctx.strokeStyle = isRareBeamer ? '#ff9e9e' : '#f5c2ff';
-                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = isPurgCoreBeam ? '#ffb3be' : (isRareBeamer ? '#ff9e9e' : '#f5c2ff');
+                    ctx.lineWidth = isPurgCoreBeam ? 2.8 : 2;
                     ctx.beginPath();
                     ctx.moveTo(0, 0);
                     const segStep = 56;
                     const segCount = Math.max(2, Math.ceil(beamLen / segStep));
                     for (let s = 1; s < segCount; s++) {
                         const sy = -(beamLen * s) / segCount;
-                        const wave = Math.sin(s * 2.1 + nowMs * 0.045 + seed * 3) * 6.5;
+                        const wave = Math.sin(s * 2.1 + nowMs * 0.045 + seed * 3) * (isPurgCoreBeam ? 9.5 : 6.5);
                         ctx.lineTo(wave, sy);
                     }
                     ctx.lineTo(0, -beamLen);
@@ -7232,26 +8149,37 @@ function render() {
                     ctx.restore();
                     continue;
                 }
-                if (b.variant === 'mapbot-blaster') {
+                if (b.variant === 'mapbot-blaster' || b.variant === 'purgation-blaster') {
+                    const isPurgBeam = b.variant === 'purgation-blaster';
                     const alpha = Math.min(1, Math.max(0, (1 - b.age / b.life) * 1.4));
-                    const bw = 0.36 * 48;
+                    const bw = (isPurgBeam ? 0.40 : 0.36) * 48;
                     ctx.save();
                     ctx.globalAlpha = alpha;
                     ctx.translate(sx1, sy1);
                     ctx.rotate(beamAngle);
                     ctx.imageSmoothingEnabled = true;
-                    if (mapbotChargingLaserImg.complete && mapbotChargingLaserImg.naturalWidth > 0) {
-                        ctx.drawImage(mapbotChargingLaserImg, -bw * 0.5, -beamLen, bw, beamLen);
+                    if (isPurgBeam) {
+                        ctx.fillStyle = 'rgba(185, 10, 28, 0.58)';
+                        ctx.fillRect(-bw * 0.5, -beamLen, bw, beamLen);
+                        ctx.fillStyle = '#ff223a';
+                        ctx.fillRect(-5.5, -beamLen, 11, beamLen);
+                        ctx.fillStyle = '#ffd6dc';
+                        ctx.fillRect(-2.2, -beamLen, 4.4, beamLen);
+                        ctx.fillStyle = '#ffb8c2';
                     } else {
-                        ctx.fillStyle = '#d84aff';
-                        ctx.fillRect(-4.5, -beamLen, 9, beamLen);
+                        if (mapbotChargingLaserImg.complete && mapbotChargingLaserImg.naturalWidth > 0) {
+                            ctx.drawImage(mapbotChargingLaserImg, -bw * 0.5, -beamLen, bw, beamLen);
+                        } else {
+                            ctx.fillStyle = '#d84aff';
+                            ctx.fillRect(-4.5, -beamLen, 9, beamLen);
+                        }
+                        ctx.fillStyle = '#f5c2ff';
                     }
-                    ctx.fillStyle = '#f5c2ff';
                     ctx.beginPath();
-                    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                    ctx.arc(0, 0, isPurgBeam ? 7 : 6, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.beginPath();
-                    ctx.arc(0, -beamLen, 10, 0, Math.PI * 2);
+                    ctx.arc(0, -beamLen, isPurgBeam ? 12 : 10, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.restore();
                     continue;
@@ -7314,7 +8242,7 @@ function render() {
                     ctx.translate(bx, by);
                     ctx.rotate(proj.spinAngle !== undefined ? proj.spinAngle : (proj.angle || 0));
                     ctx.imageSmoothingEnabled = true;
-                    if (mapbotBlastImg.complete && mapbotBlastImg.naturalWidth > 0) {
+                    if (isSpriteReady(mapbotBlastImg)) {
                         ctx.drawImage(mapbotBlastImg, -bSize * 0.5, -bSize * 0.5, bSize, bSize);
                     } else {
                         const r = proj.radius || 32;
@@ -7491,7 +8419,7 @@ function render() {
                 const sy = w.y - camY;
                 if (sx + w.radius < -40 || sx - w.radius > camW + 40 || sy + w.radius < -40 || sy - w.radius > camH + 40) continue;
                 const p = Math.max(0, Math.min(1, w.age / w.life));
-                const isRed = w.variant === 'rarebot';
+                const isRed = w.variant === 'rarebot' || w.variant === 'purgation';
                 const isWhite = w.variant === 'omega';
                 if (w.isExplosionFlash) {
                     const r = w.radius * (0.25 + 0.75 * Math.min(1, p * 2.2));
@@ -7624,7 +8552,7 @@ function render() {
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
             const eKind = e.kind || 'rarebot';
-            if (eKind === 'dropship' || eKind === 'mapbot') continue;
+            if (eKind === 'dropship' || eKind === 'mapbot' || eKind === 'purgation') continue;
             const eFaction = e.faction || 'rarebot';
             const ew = e.width || 48;
             const eh = e.height || 48;
@@ -7756,8 +8684,10 @@ function render() {
 
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
-            if ((e.kind || 'rarebot') !== 'mapbot' || e.airborne) continue;
-            const eFaction = e.faction || 'mapbot';
+            const ek = e.kind || 'rarebot';
+            if ((ek !== 'mapbot' && ek !== 'purgation') || e.airborne) continue;
+            const isPurg = ek === 'purgation';
+            const eFaction = e.faction || (isPurg ? 'rarebot' : 'mapbot');
             const ew = e.width || 48;
             const eh = e.height || 48;
             const eWorldCX = (e.renderX ?? e.x) + ew / 2;
@@ -7769,15 +8699,17 @@ function render() {
             const key = `enemy:${id}`;
             const eInTree = isWorldPointInTree(eWorldCX, eWorldCY);
             const showBars = !eInTree;
-            const eWeapon = e.weapon || 'mapbot-claws';
-            const eLabel = e.name || 'Mapbot';
+            const eWeapon = e.weapon || (isPurg ? 'purgation-claws' : 'mapbot-claws');
+            const eLabel = e.name || (isPurg ? 'The Purgation' : 'Mapbot');
+            const defMaxH = isPurg ? 150000 : 100000;
+            const defMaxE = isPurg ? 750 : 500;
             const bars = showBars ? {
-                health: e.health ?? 100000,
-                maxHealth: e.maxHealth ?? 100000,
-                energy: e.energy ?? 500,
-                maxEnergy: e.maxEnergy ?? 500
+                health: e.health ?? defMaxH,
+                maxHealth: e.maxHealth ?? defMaxH,
+                energy: e.energy ?? defMaxE,
+                maxEnergy: e.maxEnergy ?? defMaxE
             } : null;
-            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, true, getSwingOffset(key, nowMs), bars, 'mapbot', eWeapon, key, nowMs, e.armor || null);
+            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, true, getSwingOffset(key, nowMs), bars, isPurg ? 'purgation' : 'mapbot', eWeapon, key, nowMs, e.armor || null);
             if (!eInTree && eLabel) {
                 pendingEntityLabels.push({ x: eRX, y: eRY, sH: eh * es, label: eLabel, faction: eFaction });
             }
@@ -7892,8 +8824,10 @@ function render() {
 
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
-            if ((e.kind || 'rarebot') !== 'mapbot' || !e.airborne) continue;
-            const eFaction = e.faction || 'mapbot';
+            const ek = e.kind || 'rarebot';
+            if ((ek !== 'mapbot' && ek !== 'purgation') || !e.airborne) continue;
+            const isPurg = ek === 'purgation';
+            const eFaction = e.faction || (isPurg ? 'rarebot' : 'mapbot');
             const ew = e.width || 48;
             const eh = e.height || 48;
             const eWorldCX = (e.renderX ?? e.x) + ew / 2;
@@ -7906,13 +8840,15 @@ function render() {
             const airScale = es * (1 + jh * 0.36);
             const airY = eRY - jh * 26;
             const key = `enemy:${id}`;
-            const eWeapon = e.weapon || 'mapbot-claws';
-            const eLabel = e.name || 'Mapbot';
+            const eWeapon = e.weapon || (isPurg ? 'purgation-claws' : 'mapbot-claws');
+            const eLabel = e.name || (isPurg ? 'The Purgation' : 'Mapbot');
+            const defMaxH = isPurg ? 150000 : 100000;
+            const defMaxE = isPurg ? 750 : 500;
             const bars = {
-                health: e.health ?? 100000,
-                maxHealth: e.maxHealth ?? 100000,
-                energy: e.energy ?? 500,
-                maxEnergy: e.maxEnergy ?? 500
+                health: e.health ?? defMaxH,
+                maxHealth: e.maxHealth ?? defMaxH,
+                energy: e.energy ?? defMaxE,
+                maxEnergy: e.maxEnergy ?? defMaxE
             };
             ctx.save();
             ctx.fillStyle = `rgba(0, 0, 0, ${(Math.max(0.14, 0.34 - jh * 0.1)).toFixed(3)})`;
@@ -7920,7 +8856,7 @@ function render() {
             ctx.ellipse(eRX, eRY + 8, ew * 0.48 * Math.max(0.65, 1 - jh * 0.14), eh * 0.28 * Math.max(0.65, 1 - jh * 0.14), 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
-            drawEntity(eRX, airY, ew, eh, e.renderAngle ?? 0, airScale, null, eFaction, true, getSwingOffset(key, nowMs), bars, 'mapbot', eWeapon, key, nowMs, e.armor || null);
+            drawEntity(eRX, airY, ew, eh, e.renderAngle ?? 0, airScale, null, eFaction, true, getSwingOffset(key, nowMs), bars, isPurg ? 'purgation' : 'mapbot', eWeapon, key, nowMs, e.armor || null);
             if (eLabel) {
                 drawEntityLabel(eRX, airY, eh * airScale, eLabel, eFaction);
             }
@@ -7955,7 +8891,7 @@ function render() {
                 ctx.rotate(proj.spinAngle !== undefined ? proj.spinAngle : (proj.angle || 0));
                 ctx.imageSmoothingEnabled = true;
                 const orbImg = isOmegaBall ? omegaBallImg : mapbotBlastImg;
-                if (orbImg.complete && orbImg.naturalWidth > 0) {
+                if (isSpriteReady(orbImg)) {
                     ctx.drawImage(orbImg, -bSize * 0.5, -bSize * 0.5, bSize, bSize);
                 } else {
                     const r = baseRadius * 1.18;
@@ -8445,12 +9381,13 @@ function renderMapView(targetCanvas, baseRadius) {
         if (e.kind === 'dropship') continue;
         const ef = e.faction || (e.kind === 'mapbot' ? 'mapbot' : (e.kind === 'techbot' ? 'techbot' : 'rarebot'));
         const isMapbot = ef === 'mapbot' || e.kind === 'mapbot';
-        const isBoss = isMapbot || Boolean(e.isBoss) || e.kind === 'omega';
+        const isPurgation = e.kind === 'purgation';
+        const isBoss = isMapbot || isPurgation || Boolean(e.isBoss) || e.kind === 'omega';
         const cx = (((e.renderX ?? e.x) + (e.width || 48) * 0.5) / mapW) * pw;
         const cy = (((e.renderY ?? e.y) + (e.height || 48) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r, 0, Math.PI * 2);
-        mctx.fillStyle = ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a'));
+        mctx.fillStyle = isPurgation ? '#7a0616' : (ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a')));
         mctx.fill();
         mctx.strokeStyle = isBoss ? '#ffffff' : 'rgba(0, 0, 0, 0.85)';
         mctx.stroke();
@@ -8535,6 +9472,7 @@ function gameLoop(now) {
     if (dt < 0 || isNaN(dt)) dt = 0.016;
 
     updateMapbotThemeAudio();
+    updatePurgationThemeAudio();
 
     if (inMainMenu) {
         updateMenuCamera(dt);
@@ -8833,12 +9771,18 @@ async function connectToServer() {
             const prevEntry = swingAnims.get(key);
             const prevAt = typeof prevEntry === 'number' ? prevEntry : (prevEntry ? prevEntry.at : 0);
             if (!(data.kind === 'player' && data.id === myId && prevAt && nowMs - prevAt < 160)) {
-                const isHeavyClaw = data.variant === 'mapbot-claws-heavy';
-                const isClawVariant = data.variant === 'mapbot-claws' || data.variant === 'mapbot-claws-glory' || isHeavyClaw;
+                const isHeavyClaw = data.variant === 'mapbot-claws-heavy' || data.variant === 'purgation-claws-heavy';
+                const isClawVariant = data.variant === 'mapbot-claws' || data.variant === 'purgation-claws' || data.variant === 'mapbot-claws-glory' || isHeavyClaw;
+                const isHeavySledge = data.variant === 'purgation-sledge-heavy';
+                const isSledgeVariant = data.variant === 'purgation-sledge' || isHeavySledge;
                 const isTickleSwing = data.variant === 'tickle';
-                swingAnims.set(key, isClawVariant ? { at: nowMs, claws: true, heavy: isHeavyClaw } : (isTickleSwing ? { at: nowMs, tickle: true, side: data.side === -1 ? -1 : 1 } : (data.ugly ? { at: nowMs, ugly: true } : nowMs)));
+                swingAnims.set(key, isSledgeVariant ? { at: nowMs, sledge: true, heavy: isHeavySledge } : (isClawVariant ? { at: nowMs, claws: true, heavy: isHeavyClaw } : (isTickleSwing ? { at: nowMs, tickle: true, side: data.side === -1 ? -1 : 1 } : (data.ugly ? { at: nowMs, ugly: true } : nowMs))));
                 if (data.variant !== 'mapbot-claws-glory') {
-                    if (isHeavyClaw) {
+                    if (isHeavySledge) {
+                        playSpatialSound('swing', data.x, data.y, { playbackRate: 0.48, volumeMult: 1.75 });
+                    } else if (isSledgeVariant) {
+                        playSpatialSound('swing', data.x, data.y, { playbackRate: 0.65, volumeMult: 1.35 });
+                    } else if (isHeavyClaw) {
                         playSpatialSound('swing', data.x, data.y, { playbackRate: 0.56, volumeMult: 1.55 });
                     } else if (isTickleSwing) {
                         playSpatialSound('swing', data.x, data.y, { playbackRate: 1.65 + Math.random() * 0.25, volumeMult: 0.55 });
@@ -8960,12 +9904,12 @@ async function connectToServer() {
             return;
         }
 
-        if (data.type === 'mapbot_blaster_charge') {
+        if (data.type === 'mapbot_blaster_charge' || data.type === 'purgation_blaster_charge' || data.type === 'purgation_cataclysm_charge') {
             playMapbotBlasterChargeSound(data.id, Number(data.x) || 0, Number(data.y) || 0, Number(data.durationMs) || 1250);
             return;
         }
 
-        if (data.type === 'mapbot_blaster_charge_cancel') {
+        if (data.type === 'mapbot_blaster_charge_cancel' || data.type === 'purgation_blaster_charge_cancel' || data.type === 'purgation_cataclysm_charge_cancel') {
             stopMapbotBlasterChargeSound(data.id);
             return;
         }
@@ -8980,8 +9924,85 @@ async function connectToServer() {
             return;
         }
 
-        if (data.type === 'mapbot_heavy_claw_charge') {
+        if (data.type === 'mapbot_heavy_claw_charge' || data.type === 'purgation_heavy_claw_charge') {
             playSpatialSound('blade', Number(data.x) || 0, Number(data.y) || 0, { playbackRate: 0.72, volumeMult: 1.15 });
+            return;
+        }
+        if (data.type === 'purgation_heavy_sledge_charge') {
+            playSpatialSound('swing', Number(data.x) || 0, Number(data.y) || 0, { playbackRate: 0.52, volumeMult: 1.35 });
+            return;
+        }
+        if (data.type === 'purgation_sledge_spin') {
+            playSpatialSound('swing', Number(data.x) || 0, Number(data.y) || 0, { playbackRate: 0.78, volumeMult: 1.6 });
+            return;
+        }
+        if (data.type === 'purgation_sledge_slam') {
+            const sx = Number(data.x) || 0;
+            const sy = Number(data.y) || 0;
+            const sRad = Number(data.radius) || 138;
+            grenadeShockwaves.push({
+                x: sx,
+                y: sy,
+                radius: sRad,
+                variant: 'purgation',
+                isExplosionFlash: false,
+                age: 0,
+                life: 0.44
+            });
+            spawnGrenadeExplosionParticles(sx, sy, sRad * 0.7, 'rarebot');
+            playSpatialSound('explosion', sx, sy, { playbackRate: 0.58, volumeMult: 1.55 });
+            addCameraShake(1.15, sx, sy);
+            return;
+        }
+        if (data.type === 'purgation_surge') {
+            const sx = Number(data.x) || 0;
+            const sy = Number(data.y) || 0;
+            const dx = Number(data.destX) || sx;
+            const dy = Number(data.destY) || sy;
+            const nowMs = performance.now();
+            if (data.stage === 'charge') {
+                const dur = Math.max(120, Number(data.durationMs) || 280);
+                purgationSurgeTethers.set(data.id, {
+                    startX: sx,
+                    startY: sy,
+                    destX: dx,
+                    destY: dy,
+                    startedAt: nowMs,
+                    durationMs: dur,
+                    expiresAt: nowMs + dur + 140
+                });
+                playSpatialSound('dropslide', sx, sy, { playbackRate: 0.72, volumeMult: 1.35 });
+            } else if (data.stage === 'dash') {
+                purgationSurgeTethers.delete(data.id);
+                grenadeShockwaves.push({
+                    x: sx,
+                    y: sy,
+                    radius: 74,
+                    variant: 'purgation',
+                    isExplosionFlash: true,
+                    age: 0,
+                    life: 0.24
+                });
+                playSpatialSound('laserCannonShot', sx, sy, { playbackRate: 0.76, volumeMult: 1.2 });
+                playSpatialSound('blade', sx, sy, { playbackRate: 0.85, volumeMult: 1.1 });
+            } else if (data.stage === 'land') {
+                purgationSurgeTethers.delete(data.id);
+                const lRad = Number(data.radius) || 100;
+                grenadeShockwaves.push({
+                    x: sx,
+                    y: sy,
+                    radius: lRad,
+                    variant: 'purgation',
+                    isExplosionFlash: false,
+                    age: 0,
+                    life: 0.36
+                });
+                spawnGrenadeExplosionParticles(sx, sy, lRad * 0.75, 'rarebot');
+                playSpatialSound('explosion', sx, sy, { playbackRate: 0.72, volumeMult: 1.4 });
+                addCameraShake(0.75, sx, sy);
+            } else if (data.stage === 'cancel') {
+                purgationSurgeTethers.delete(data.id);
+            }
             return;
         }
         if (data.type === 'techbot_heavy_charge') {
@@ -9115,13 +10136,13 @@ async function connectToServer() {
 
         if (data.type === 'ranged_shot') {
             const isCannonShot = data.variant === 'goodbot-cannon' || data.projKind === 'cannonball';
-            const isBeamerShot = data.variant === 'goodbot-beamer' || data.variant === 'rarebot-beamer';
+            const isBeamerShot = data.variant === 'goodbot-beamer' || data.variant === 'rarebot-beamer' || data.variant === 'purgation-core-beamer';
             if (typeof data.endX === 'number' && typeof data.endY === 'number') {
                 const bx1 = Number(data.projX) || 0;
                 const by1 = Number(data.projY) || 0;
                 if (isBeamerShot) {
                     const beamVariant = data.variant;
-                    const shooterKey = `${data.kind}:${data.id}`;
+                    const shooterKey = beamVariant === 'purgation-core-beamer' ? `${data.kind}:${data.id}:core-beamer` : `${data.kind}:${data.id}`;
                     let found = null;
                     for (let i = 0; i < raycastBeams.length; i++) {
                         if (raycastBeams[i].variant === beamVariant && raycastBeams[i].shooterKey === shooterKey) {
@@ -9144,7 +10165,7 @@ async function connectToServer() {
                             x2: data.endX,
                             y2: data.endY,
                             age: 0,
-                            life: 0.13,
+                            life: beamVariant === 'purgation-core-beamer' ? 0.16 : 0.13,
                             seed: Math.random() * 100
                         });
                     }
@@ -9157,7 +10178,7 @@ async function connectToServer() {
                         x2: data.endX,
                         y2: data.endY,
                         age: 0,
-                        life: data.variant === 'mapbot-blaster' ? 0.22 : (data.variant === 'omega-eye-laser' ? 0.2 : 0.14),
+                        life: (data.variant === 'mapbot-blaster' || data.variant === 'purgation-blaster') ? 0.22 : (data.variant === 'omega-eye-laser' ? 0.2 : 0.14),
                         seed: 0
                     });
                 }
@@ -9183,15 +10204,19 @@ async function connectToServer() {
             }
             if (!(data.kind === 'player' && data.id === myId && nowMs - lastLocalShotAt < 250)) {
                 const entityKey = `${data.kind}:${data.id}`;
-                if (data.variant === 'mapbot-blaster') {
+                if (data.variant === 'mapbot-blaster' || data.variant === 'purgation-blaster') {
                     stopMapbotBlasterChargeSound(data.id);
                     if (data.side === 'left') {
                         leftRecoilAnims.set(entityKey, { at: nowMs, strong: false });
                     } else {
                         recoilAnims.set(entityKey, { at: nowMs, strong: false });
                     }
-                    playSpatialSound('laserCannonShot', data.x, data.y);
-                    addCameraShake(0.28, data.projX, data.projY);
+                    playSpatialSound('laserCannonShot', data.x, data.y, data.variant === 'purgation-blaster' ? { playbackRate: 0.88, volumeMult: 1.15 } : null);
+                    addCameraShake(data.variant === 'purgation-blaster' ? 0.34 : 0.28, data.projX, data.projY);
+                } else if (data.variant === 'purgation-core-beamer') {
+                    stopMapbotBlasterChargeSound(data.id);
+                    playSpatialSound('beamerShot', data.x, data.y, { playbackRate: 0.78, volumeMult: 1.25 });
+                    addCameraShake(0.16, data.x, data.y);
                 } else if (data.variant === 'omega-eye-laser') {
                     stopMapbotBlasterChargeSound(data.id);
                     if (data.side !== 'right') {
@@ -9202,6 +10227,7 @@ async function connectToServer() {
                     playSpatialSound('laserCannonShot', data.x, data.y, { playbackRate: 0.78, volumeMult: 1.1 });
                     addCameraShake(0.45, data.x, data.y);
                 } else if (data.variant === 'mapbot-core-blast' || data.projKind === 'mapbot-core-blast') {
+                    stopMapbotBlasterChargeSound(data.id);
                     playSpatialSound('mapbotCoreBlast', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.34 });
                     addCameraShake(1.0, data.x, data.y);
                 } else {
@@ -9394,10 +10420,36 @@ async function connectToServer() {
             return;
         }
 
+        if (data.type === 'purgation_hammer_block') {
+            const bx = Number(data.x) || Number(data.targetX) || 0;
+            const by = Number(data.y) || Number(data.targetY) || 0;
+            const durMs = Math.max(360, Number(data.durationMs) || 720);
+            playSpatialSound('parry', bx, by, { playbackRate: 0.84, volumeMult: 1.15 });
+            if (!data.refresh) {
+                addCameraShake(0.28, bx, by);
+            }
+            const bKey = `enemy:${data.id}`;
+            const nowPerf = performance.now();
+            let bAnim = purgationHammerBlockAnims.get(bKey);
+            if (!bAnim) {
+                bAnim = { blend: 0.94, flashAge: 0, flashLife: 0.52, holdUntil: nowPerf + durMs, seq: sprintAnimSeq };
+                purgationHammerBlockAnims.set(bKey, bAnim);
+            } else {
+                bAnim.blend = Math.max(bAnim.blend || 0, 0.92);
+                bAnim.flashAge = 0;
+                bAnim.flashLife = 0.52;
+                bAnim.holdUntil = Math.max(bAnim.holdUntil || 0, nowPerf + durMs);
+                bAnim.seq = sprintAnimSeq;
+            }
+            return;
+        }
+
         if (data.type === 'mapbot_glory_kill') {
             const gkKey = `enemy:${data.id}`;
+            const isPurgGk = data.attackerKind === 'purgation' || Boolean(serverEnemies[data.id] && serverEnemies[data.id].kind === 'purgation');
             mapbotGloryKills.set(gkKey, {
                 at: performance.now(),
+                isPurgation: isPurgGk,
                 targetKind: data.targetKind || 'player',
                 targetId: data.targetId ?? null,
                 targetX: Number(data.targetX) || 0,
@@ -9418,14 +10470,15 @@ async function connectToServer() {
             const hy = Number(data.y) || 0;
             const dirX = Number(data.dirX) || 1;
             const dirY = Number(data.dirY) || 0;
-            playSpatialSound('blade', hx, hy, { volumeMult: 1.35, playbackRate: 0.78 });
-            playSpatialSound('hit', hx, hy, { volumeMult: 1.25, playbackRate: 0.72 });
+            const isPurgGk = data.attackerKind === 'purgation' || Boolean(serverEnemies[data.id] && serverEnemies[data.id].kind === 'purgation');
+            playSpatialSound('blade', hx, hy, { volumeMult: 1.35, playbackRate: isPurgGk ? 0.68 : 0.78 });
+            playSpatialSound('hit', hx, hy, { volumeMult: 1.25, playbackRate: isPurgGk ? 0.65 : 0.72 });
             addCameraShake(1.15, hx, hy);
             grenadeShockwaves.push({
                 x: hx,
                 y: hy,
-                radius: 108,
-                variant: 'goodbot',
+                radius: isPurgGk ? 124 : 108,
+                variant: isPurgGk ? 'purgation' : 'goodbot',
                 isExplosionFlash: true,
                 age: 0,
                 life: 0.34
@@ -9445,7 +10498,7 @@ async function connectToServer() {
                     radius: 4 + Math.random() * 6,
                     life: 0.25 + Math.random() * 0.22,
                     age: 0,
-                    color: i % 2 === 0 ? '#e060ff' : '#ff4058'
+                    color: isPurgGk ? (i % 2 === 0 ? '#ff1e34' : '#7a0616') : (i % 2 === 0 ? '#e060ff' : '#ff4058')
                 });
             }
             return;
@@ -9475,7 +10528,31 @@ async function connectToServer() {
             playSpatialSound('explosion', dx, dy, { volumeMult: 1.75, playbackRate: 0.62 });
             addCameraShake(1.35, dx, dy);
             playUiSound('targetEliminated', 1.0);
-            showTargetEliminatedBanner();
+            showTargetEliminatedBanner('Mapbot has been eliminated', 'mapbot');
+            return;
+        }
+
+        if (data.type === 'purgation_death') {
+            mapbotGloryKills.delete(`enemy:${data.id}`);
+            purgationSurgeTethers.delete(data.id);
+            stopMapbotBlasterChargeSound(data.id);
+            const dx = Number(data.x) || 0;
+            const dy = Number(data.y) || 0;
+            const dRad = Number(data.radius) || 300;
+            grenadeShockwaves.push({
+                x: dx,
+                y: dy,
+                radius: dRad * 1.2,
+                variant: 'purgation',
+                isExplosionFlash: true,
+                age: 0,
+                life: 0.62
+            });
+            spawnGrenadeExplosionParticles(dx, dy, dRad, 'rarebot');
+            playSpatialSound('explosion', dx, dy, { volumeMult: 1.85, playbackRate: 0.54 });
+            addCameraShake(1.45, dx, dy);
+            playUiSound('targetEliminated', 1.0);
+            showTargetEliminatedBanner('The Purgation has been eliminated', 'purgation');
             return;
         }
 
@@ -9495,6 +10572,7 @@ async function connectToServer() {
             const hx = typeof data.hitX === 'number' ? data.hitX : Number(data.x) || 0;
             const hy = typeof data.hitY === 'number' ? data.hitY : Number(data.y) || 0;
             const isEmotionalHit = data.weaponKind === 'emotional';
+            const isPurgAuraHit = data.weaponKind === 'purgation-aura';
             const victimFaction = data.targetFaction || (data.kind === 'enemy' ? ((serverEnemies[data.id] && serverEnemies[data.id].faction) || 'rarebot') : 'goodbot');
             let atkFaction = data.attackerFaction || null;
             if (!atkFaction) {
@@ -9511,7 +10589,8 @@ async function connectToServer() {
             if (!atkFaction) {
                 atkFaction = victimFaction === 'goodbot' ? 'rarebot' : 'goodbot';
             }
-            if (!isEmotionalHit && (atkFaction === 'goodbot' || atkFaction === 'rarebot' || atkFaction === 'techbot' || atkFaction === 'mapbot')) {
+            const isHammerBlock = Boolean(data.blocked && data.blockKind === 'hammer-block');
+            if (!isEmotionalHit && !isPurgAuraHit && !isHammerBlock && (atkFaction === 'goodbot' || atkFaction === 'rarebot' || atkFaction === 'techbot' || atkFaction === 'mapbot')) {
                 hitPointMarkers.push({
                     x: hx,
                     y: hy,
@@ -9520,20 +10599,22 @@ async function connectToServer() {
                     life: 0.6
                 });
             }
-            const isBlockedHit = Boolean(data.blocked && (data.blockKind === 'block' || data.blockKind === 'parry'));
-            if (!isBlockedHit && !isEmotionalHit) {
-                if (data.weaponKind === 'mapbot-claws-heavy') {
-                    playSpatialSound('hit', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.58, force: true });
+            const isBlockedHit = Boolean(data.blocked && (data.blockKind === 'block' || data.blockKind === 'parry' || data.blockKind === 'hammer-block'));
+            if (!isBlockedHit && !isEmotionalHit && !isPurgAuraHit) {
+                if (data.weaponKind === 'mapbot-claws-heavy' || data.weaponKind === 'purgation-claws-heavy' || data.weaponKind === 'purgation-sledge-heavy') {
+                    playSpatialSound('hit', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.54, force: true });
                     playSpatialSound('blade', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.62, force: true });
+                } else if (data.weaponKind === 'purgation-sledge') {
+                    playSpatialSound('hit', data.x, data.y, { volumeMult: 1.75, playbackRate: 0.66 });
                 } else if (data.weaponKind === 'techbot-heavy') {
                     playSpatialSound('hit', data.x, data.y, { volumeMult: 2.0, playbackRate: 0.55, force: true });
                 } else if (data.weaponKind === 'tickle') {
                     playSpatialSound('hit', data.x, data.y, { playbackRate: 1.85, volumeMult: 0.45 });
                 } else {
-                    playSpatialSound(data.weaponKind === 'mapbot-claws' ? 'blade' : 'hit', data.x, data.y);
+                    playSpatialSound((data.weaponKind === 'mapbot-claws' || data.weaponKind === 'purgation-claws') ? 'blade' : 'hit', data.x, data.y);
                 }
             }
-            if (data.weaponKind !== 'tickle' && !isEmotionalHit) {
+            if (data.weaponKind !== 'tickle' && !isEmotionalHit && !isPurgAuraHit && !isHammerBlock) {
                 playSpatialSound('hitReceive', data.x, data.y);
             }
             let attX = typeof data.attackerX === 'number' ? data.attackerX : data.x;
@@ -9556,7 +10637,7 @@ async function connectToServer() {
                 attX = (aa.renderX ?? aa.x) + aa.width / 2;
                 attY = (aa.renderY ?? aa.y) + aa.height / 2;
             }
-            if (data.weaponKind !== 'tickle' && !isEmotionalHit) {
+            if (data.weaponKind !== 'tickle' && !isEmotionalHit && !isPurgAuraHit && !isHammerBlock) {
                 playSpatialSound('hitDeal', attX, attY);
             }
             if (data.weaponKind === 'ranged' && !isBlockedHit) {
@@ -9564,10 +10645,13 @@ async function connectToServer() {
             } else if (data.weaponKind === 'grapple' && !isBlockedHit) {
                 playSpatialSound('grapple1', data.x, data.y);
             }
+            if (isHammerBlock) {
+                return;
+            }
             const dmgVal = Math.max(1, Math.round(Number(data.damage) || 0));
             const isTickleHit = data.weaponKind === 'tickle';
             const hitText = isEmotionalHit ? `-${dmgVal} (Emotional)` : (isTickleHit ? `*tickle* -${dmgVal}` : `-${dmgVal}`);
-            const hitColor = isEmotionalHit ? '#ff8c00' : (isTickleHit ? '#ff7ae2' : '#ff3030');
+            const hitColor = isEmotionalHit ? '#ff8c00' : (isTickleHit ? '#ff7ae2' : (isPurgAuraHit ? '#ff4f5e' : '#ff3030'));
             if (data.kind === 'player' && data.id === myId) {
                 floatingTexts.push({
                     playerId: myId,
@@ -9784,6 +10868,7 @@ async function connectToServer() {
                     ME.vy = incoming.vy || 0;
                     ME.scale = incoming.scale ?? 1;
                     ME.sprinting = Boolean(incoming.sprinting);
+                    ME.inPurgationAura = Boolean(incoming.purgAura);
                     if (pFaction !== ME.faction) {
                         ME.faction = pFaction;
                         ME.maxHealth = incoming.maxHealth !== undefined ? Math.max(1, incoming.maxHealth) : 1000;
@@ -9886,10 +10971,11 @@ async function connectToServer() {
                 for (const id in data.enemies) {
                     const incoming = data.enemies[id];
                     const eKind = incoming.kind || 'rarebot';
+                    const isPurgation = eKind === 'purgation';
                     const isMapbot = eKind === 'mapbot';
                     const isOmega = eKind === 'omega';
-                    const defMaxH = isMapbot ? 100000 : (isOmega ? 8000 : (eKind === 'dropship' ? 8000 : ((eKind === 'elite2' || eKind === 'techbot') ? 2500 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255)))))))))));
-                    const defMaxE = isMapbot ? 500 : (eKind === 'techbot' ? 255 : (eKind === 'prototype' ? 100 : 50));
+                    const defMaxH = isPurgation ? 150000 : (isMapbot ? 100000 : (isOmega ? 8000 : (eKind === 'dropship' ? 8000 : ((eKind === 'elite2' || eKind === 'techbot') ? 2500 : (eKind === 'prototype' ? 120 : (eKind === 'sacrifice' ? 100 : (eKind === 'scout' ? 300 : (eKind === 'elite' ? 2200 : (eKind === 'rarebot4' ? 1200 : (eKind === 'rarebot3' ? 600 : (eKind === 'rarebot2' ? 475 : (eKind === 'grenadier' ? 320 : 255))))))))))));
+                    const defMaxE = isPurgation ? 750 : (isMapbot ? 500 : (eKind === 'techbot' ? 255 : (eKind === 'prototype' ? 100 : 50)));
                     const defSize = eKind === 'dropship' ? 224 : 48;
                     const eFaction = incoming.faction || (isMapbot ? 'mapbot' : (eKind === 'techbot' ? 'techbot' : 'rarebot'));
                     const existing = serverEnemies[id];
@@ -9913,9 +10999,15 @@ async function connectToServer() {
                         existing.blasterCharge = Number(incoming.blasterCharge) || 0;
                         existing.blasterLeftAngle = Number.isFinite(incoming.blasterLeftAngle) ? Number(incoming.blasterLeftAngle) : existing.angle;
                         existing.blasterRightAngle = Number.isFinite(incoming.blasterRightAngle) ? Number(incoming.blasterRightAngle) : existing.angle;
+                        existing.cataclysmCharge = Number(incoming.cataclysmCharge) || 0;
+                        existing.coreBeaming = Boolean(incoming.coreBeaming);
+                        existing.sledgeCharge = Number(incoming.sledgeCharge) || 0;
+                        existing.sledgeSpin = Number(incoming.sledgeSpin) || 0;
+                        existing.surgeCharge = Number(incoming.surgeCharge) || 0;
+                        existing.surgeDashing = Boolean(incoming.surgeDashing);
                         existing.eyeLaserCharge = Number(incoming.eyeLaserCharge) || 0;
                         existing.eyeLaserAngle = Number.isFinite(incoming.eyeLaserAngle) ? Number(incoming.eyeLaserAngle) : existing.angle;
-                        if (existing.blasterCharge <= 0 && existing.eyeLaserCharge <= 0) {
+                        if (existing.blasterCharge <= 0 && existing.eyeLaserCharge <= 0 && existing.cataclysmCharge <= 0) {
                             stopMapbotBlasterChargeSound(id);
                         }
                         existing.invincible = Boolean(incoming.invincible);
@@ -9928,7 +11020,7 @@ async function connectToServer() {
                         existing.name = incoming.name !== undefined ? incoming.name : existing.name;
                         existing.kind = eKind;
                         existing.faction = eFaction;
-                        existing.weapon = incoming.weapon || (isMapbot ? 'mapbot-claws' : 'hands');
+                        existing.weapon = incoming.weapon || (isPurgation ? 'purgation-claws' : (isMapbot ? 'mapbot-claws' : 'hands'));
                         existing.armor = incoming.armor || null;
                         existing.health = incoming.health ?? existing.health;
                         existing.maxHealth = incoming.maxHealth ?? defMaxH;
@@ -9956,6 +11048,12 @@ async function connectToServer() {
                             blasterCharge: Number(incoming.blasterCharge) || 0,
                             blasterLeftAngle: Number.isFinite(incoming.blasterLeftAngle) ? Number(incoming.blasterLeftAngle) : (incoming.angle || 0),
                             blasterRightAngle: Number.isFinite(incoming.blasterRightAngle) ? Number(incoming.blasterRightAngle) : (incoming.angle || 0),
+                            cataclysmCharge: Number(incoming.cataclysmCharge) || 0,
+                            coreBeaming: Boolean(incoming.coreBeaming),
+                            sledgeCharge: Number(incoming.sledgeCharge) || 0,
+                            sledgeSpin: Number(incoming.sledgeSpin) || 0,
+                            surgeCharge: Number(incoming.surgeCharge) || 0,
+                            surgeDashing: Boolean(incoming.surgeDashing),
                             eyeLaserCharge: Number(incoming.eyeLaserCharge) || 0,
                             eyeLaserAngle: Number.isFinite(incoming.eyeLaserAngle) ? Number(incoming.eyeLaserAngle) : (incoming.angle || 0),
                             invincible: Boolean(incoming.invincible),
@@ -9967,7 +11065,7 @@ async function connectToServer() {
                             renderJumpHeight: Number(incoming.jumpHeight) || 0,
                             maxHealth: incoming.maxHealth ?? defMaxH,
                             maxEnergy: incoming.maxEnergy ?? defMaxE,
-                            weapon: incoming.weapon || (isMapbot ? 'mapbot-claws' : 'hands'),
+                            weapon: incoming.weapon || (isPurgation ? 'purgation-claws' : (isMapbot ? 'mapbot-claws' : 'hands')),
                             armor: incoming.armor || null,
                             width: incoming.width || defSize,
                             height: incoming.height || defSize,
@@ -9982,6 +11080,8 @@ async function connectToServer() {
             for (const id in serverEnemies) {
                 if (serverEnemies[id]._seq !== stateSeq) {
                     stopMapbotBlasterChargeSound(id);
+                    purgationSurgeTethers.delete(Number(id));
+                    purgationSurgeTethers.delete(id);
                     delete serverEnemies[id];
                 }
             }
@@ -10108,6 +11208,8 @@ async function connectToServer() {
                         existing.vx = cvx;
                         existing.vy = cvy;
                         existing.angle = ca;
+                        existing.kind = 'mapbot-core-blast';
+                        existing.variant = 'mapbot-core-blast';
                         existing.parried = Boolean(inc.parried);
                     } else {
                         serverProjectiles.set(inc.id, {
@@ -10667,12 +11769,13 @@ function triggerShove() {
 
     const nowMs = performance.now();
     if (nowMs < shoveReadyAt) return;
-    if ((ME.energy || 0) < 30) return;
+    const shoveCost = ME.inPurgationAura ? 45 : 30;
+    if ((ME.energy || 0) < shoveCost) return;
 
     lastLocalShoveAt = nowMs;
     shoveReadyAt = nowMs + 1000;
     parryAnims.delete(`player:${myId}`);
-    ME.energy = Math.max(0, (ME.energy || 0) - 30);
+    ME.energy = Math.max(0, (ME.energy || 0) - shoveCost);
     updateStatsUI();
     leftPunchAnims.set(`player:${myId}`, { at: nowMs, shove: true });
     playSpatialSound('swing', ME.x + ME.width / 2, ME.y + ME.height / 2);
