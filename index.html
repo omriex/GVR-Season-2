@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>GVR Season 2</title>
+    <link rel="icon" type="image/png" href="assets/Goodbot.png">
+    <link rel="apple-touch-icon" href="assets/Goodbot.png">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="GVR Season 2">
+    <meta name="description" content="GVR Season 2 multiplayer survival arena game">
+    <meta property="og:description" content="GVR Season 2 multiplayer survival arena game">
+    <meta property="og:image" content="https://goodbots.duckdns.org/assets/Goodbot.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="GVR Season 2">
+    <meta name="twitter:image" content="https://goodbots.duckdns.org/assets/Goodbot.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Viga&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=11">
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-scale-layer">
+        <div id="top-left-controls">
+            <button id="settings-btn" type="button" aria-label="Settings">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
+                    <path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/>
+                </svg>
+            </button>
+            <button id="wave-leaderboard-btn" type="button" aria-label="Wave leaderboard">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
+                    <path d="M19 4h-2V3H7v1H5a2 2 0 0 0-2 2v2c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H8v2h8v-2h-3v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V6a2 2 0 0 0-2-2zM5 8V6h2v4.82A3.001 3.001 0 0 1 5 8zm14 0a3.001 3.001 0 0 1-2 2.82V6h2v2z"/>
+                </svg>
+            </button>
+            <button id="leave-btn" type="button" aria-label="Leave server">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                    <path d="M13 4h7v16h-7"/>
+                    <path d="M3 12h11"/>
+                    <path d="M10 8l4 4-4 4"/>
+                </svg>
+            </button>
+            <button id="spectate-btn" type="button" aria-label="Spectate">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+            </button>
+            <button id="admin-mod-btn" type="button" aria-label="Moderation">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
+                    <path d="M2 19.6l8.6-8.6 2.4 2.4L4.4 22 2 19.6zm10.4-10.4L10 6.8l2.2-2.2c1.2-1.2 3.1-1.4 4.5-.4l2.1-2.1 2.1 2.1-2.1 2.1c1 1.4.8 3.3-.4 4.5l-.8.8 1.5 1.5-2.1 2.1-4.6-4.6z"/>
+                </svg>
+            </button>
+            <button id="admin-panel-btn" type="button" aria-label="Admin panel">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2.4l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.3l-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9L12 2.4z"/>
+                </svg>
+            </button>
+        </div>
+
+        <div id="main-menu">
+            <div id="menu-backdrop-scrim" aria-hidden="true"></div>
+            <div id="menu-container">
+                <h1>GVR Season 2</h1>
+                <section id="menu-join-panel" aria-label="Deploy">
+                    <div class="menu-panel-header">
+                        <h2 class="menu-panel-title">Deploy</h2>
+                    </div>
+                    <label class="menu-field-label" for="player-name-input">Nickname</label>
+                    <input type="text" id="player-name-input" placeholder="ENTER NAME" maxlength="16" autocomplete="off" spellcheck="false">
+                    <label class="menu-field-label" for="server-select">Server</label>
+                    <div id="server-select-wrap">
+                        <select id="server-select" aria-label="Server">
+                            <option id="server-1-option" value="server-1" selected>Server 1 (0/5)</option>
+                        </select>
+                        <svg id="server-select-arrow" viewBox="0 0 16 10" width="14" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                            <polyline points="2 2 8 8 14 2"/>
+                        </svg>
+                    </div>
+                    <button id="play-btn" type="button">PLAY</button>
+                    <div id="menu-error" aria-live="polite"></div>
+                </section>
+            </div>
+        </div>
+
+        <div id="game-ui">
+            <div id="minimap-wrapper">
+                <button id="minimap-toggle-btn" type="button" aria-label="Minimize map" aria-expanded="true">
+                    <svg id="minimap-toggle-icon" viewBox="0 0 16 10" width="14" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                        <polyline points="2 2 8 8 14 2"/>
+                    </svg>
+                </button>
+                <div id="minimap-box">
+                    <canvas id="minimap-canvas"></canvas>
+                </div>
+            </div>
+            <div id="chat-wrapper">
+                <button id="shop-btn" type="button" aria-label="Shop">
+                    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                        <circle cx="9" cy="20" r="1.6" fill="currentColor" stroke="none"/>
+                        <circle cx="18" cy="20" r="1.6" fill="currentColor" stroke="none"/>
+                        <path d="M2 3h3l2.4 11.5h11.6l2-8.5H6.2"/>
+                    </svg>
+                </button>
+                <button id="chat-toggle-btn" type="button" aria-label="Minimize chat" aria-expanded="true">
+                    <svg id="chat-toggle-icon" viewBox="0 0 16 10" width="14" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                        <polyline points="2 2 8 8 14 2"/>
+                    </svg>
+                </button>
+                <div id="chat-box">
+                    <div id="chat-log"></div>
+                    <form id="chat-form" action="javascript:void(0);">
+                        <input type="text" id="chat-input" maxlength="80" placeholder="Chat" autocomplete="off" spellcheck="false" enterkeyhint="send">
+                        <button id="chat-send-btn" type="submit" aria-label="Send message">SEND</button>
+                    </form>
+                </div>
+            </div>
+            <div id="token-wrapper">
+                <input type="text" id="token-input" maxlength="64" placeholder="Token" autocomplete="off" spellcheck="false">
+            </div>
+            <div id="target-eliminated-banner" class="hidden" aria-live="polite">
+                <div id="target-eliminated-title">High value target eliminated</div>
+                <div id="target-eliminated-subtitle">Mapbot has been eliminated</div>
+            </div>
+            <div id="inventory-layer">
+                <div class="slot active" data-slot="0"><span class="slot-number">1</span></div>
+                <div class="slot" data-slot="1"><span class="slot-number">2</span></div>
+                <div class="slot" data-slot="2"><span class="slot-number">3</span></div>
+                <div class="slot" data-slot="3"><span class="slot-number">4</span></div>
+                <div class="slot" data-slot="4"><span class="slot-number">5</span></div>
+                <div id="shove-slot-wrapper">
+                    <div id="shove-slot-label">SHOVE</div>
+                    <div id="shove-slot" aria-label="Shove"></div>
+                </div>
+                <div id="ability-slot-wrapper">
+                    <div id="ability-slot-label">ABILITY</div>
+                    <div id="ability-slot" aria-label="Ability"></div>
+                </div>
+                <div id="armor-slot-wrapper">
+                    <div id="armor-slot-label">ARMOR</div>
+                    <div id="armor-slot" aria-label="Armor"></div>
+                </div>
+            </div>
+            <div id="stats-layer">
+                <div id="scraps-counter">Scraps: <span id="scraps-value">0</span></div>
+                <div class="bar-container"><div class="bar-fill" id="health-fill"></div><span class="bar-value" id="health-value">1000</span></div>
+                <div class="bar-container"><div class="bar-fill" id="energy-fill"></div><span class="bar-value" id="energy-value">255</span></div>
+            </div>
+            <div id="top-center-hud">
+                <div id="game-state-banner">
+                    <div id="game-state-title">Waiting to start...</div>
+                    <div id="game-state-divider" class="hidden"></div>
+                    <div id="game-state-desc" class="hidden">Eliminate all the enemies</div>
+                    <button id="game-start-btn" type="button">Start</button>
+                </div>
+                <div id="boss-bars-container" class="hidden">
+                    <div class="boss-health-bar hidden">
+                        <div class="boss-bar-title">Rarebot Dropship</div>
+                        <div class="boss-bar-track">
+                            <div class="boss-bar-fill"></div>
+                            <span class="boss-bar-value">8000 / 8000</span>
+                        </div>
+                    </div>
+                    <div class="boss-health-bar hidden">
+                        <div class="boss-bar-title">Rarebot Dropship</div>
+                        <div class="boss-bar-track">
+                            <div class="boss-bar-fill"></div>
+                            <span class="boss-bar-value">8000 / 8000</span>
+                        </div>
+                    </div>
+                    <div class="boss-health-bar hidden">
+                        <div class="boss-bar-title">Rarebot Dropship</div>
+                        <div class="boss-bar-track">
+                            <div class="boss-bar-fill"></div>
+                            <span class="boss-bar-value">8000 / 8000</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="leaderboard">
+                <div id="perf-stats">
+                    <span id="fps-counter">0 FPS</span>
+                    <span id="ping-counter">-- ms</span>
+                </div>
+                <div id="entity-counter">
+                    <div class="entity-row entity-goodbots">Goodbots: <span id="goodbots-count">0</span></div>
+                    <div class="entity-row entity-rarebots">Rarebots: <span id="rarebots-count">0</span></div>
+                    <div class="entity-row entity-techbots">Techbots: <span id="techbots-count">0</span></div>
+                    <div class="entity-divider"></div>
+                    <div class="entity-row entity-wave">Wave: <span id="wave-count">0</span></div>
+                </div>
+                <div id="leaderboard-header">Leaderboard</div>
+                <div id="leaderboard-tabs" role="tablist" aria-label="Leaderboard view">
+                    <button id="leaderboard-tab-match" class="leaderboard-tab-btn active" type="button" role="tab" aria-selected="true" data-leaderboard-tab="match">Match</button>
+                    <button id="leaderboard-tab-waves" class="leaderboard-tab-btn" type="button" role="tab" aria-selected="false" data-leaderboard-tab="waves">All-Time</button>
+                </div>
+                <div id="leaderboard-list"></div>
+            </div>
+            <div id="mobile-controls" aria-hidden="true">
+                <div id="mobile-joystick">
+                    <div id="mobile-joystick-thumb"></div>
+                </div>
+                <button id="mobile-attack-btn" type="button">HIT</button>
+                <button id="mobile-sprint-btn" type="button">SPRINT</button>
+                <button id="mobile-ability-btn" type="button">ABILITY</button>
+            </div>
+        </div>
+
+        <div id="settings-overlay" aria-hidden="true">
+            <div id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+                <button id="settings-close-btn" type="button" aria-label="Close settings">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true">
+                        <line x1="5" y1="5" x2="19" y2="19"/>
+                        <line x1="19" y1="5" x2="5" y2="19"/>
+                    </svg>
+                </button>
+                <h2 id="settings-title">Settings</h2>
+                <div class="settings-list">
+                    <label class="setting-row setting-checkbox-row" for="setting-show-ping">
+                        <span class="setting-label">Show Ping</span>
+                        <input type="checkbox" id="setting-show-ping" class="setting-checkbox" checked>
+                    </label>
+                    <label class="setting-row setting-checkbox-row" for="setting-show-fps">
+                        <span class="setting-label">Show FPS</span>
+                        <input type="checkbox" id="setting-show-fps" class="setting-checkbox" checked>
+                    </label>
+                    <label class="setting-row setting-checkbox-row" for="setting-show-hitboxes">
+                        <span class="setting-label">Show Damage Hitboxes</span>
+                        <input type="checkbox" id="setting-show-hitboxes" class="setting-checkbox">
+                    </label>
+                    <label class="setting-row setting-checkbox-row" for="setting-general-hitbox">
+                        <span class="setting-label">General Hitbox</span>
+                        <input type="checkbox" id="setting-general-hitbox" class="setting-checkbox">
+                    </label>
+                    <label class="setting-row setting-checkbox-row" for="setting-camera-shake">
+                        <span class="setting-label">Camera Shake</span>
+                        <input type="checkbox" id="setting-camera-shake" class="setting-checkbox" checked>
+                    </label>
+                    <div class="setting-row setting-size-row">
+                        <span class="setting-label">UI Size</span>
+                        <div class="ui-size-group" role="group" aria-label="UI Size">
+                            <button type="button" class="ui-size-btn active" data-ui-size="low">Small</button>
+                            <button type="button" class="ui-size-btn" data-ui-size="normal">Medium</button>
+                            <button type="button" class="ui-size-btn" data-ui-size="big">Big</button>
+                        </div>
+                    </div>
+                    <div class="setting-row setting-slider-row">
+                        <div class="setting-slider-header">
+                            <label class="setting-label" for="setting-music-volume">Music Volume</label>
+                            <span id="music-volume-value" class="setting-value">100%</span>
+                        </div>
+                        <input type="range" id="setting-music-volume" class="setting-slider" min="0" max="100" value="100">
+                    </div>
+                    <div class="setting-row setting-slider-row">
+                        <div class="setting-slider-header">
+                            <label class="setting-label" for="setting-sound-volume">Sound Volume</label>
+                            <span id="sound-volume-value" class="setting-value">100%</span>
+                        </div>
+                        <input type="range" id="setting-sound-volume" class="setting-slider" min="0" max="100" value="100">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="leave-overlay" aria-hidden="true">
+            <div id="leave-dialog" role="dialog" aria-modal="true" aria-labelledby="leave-title">
+                <h2 id="leave-title">Are you sure?</h2>
+                <p id="leave-text">Are you sure you want to leave this server?</p>
+                <div id="leave-actions">
+                    <button id="leave-yes-btn" type="button">Yes</button>
+                    <button id="leave-no-btn" type="button">No</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="spectate-overlay" aria-hidden="true">
+            <div id="spectate-dialog" role="dialog" aria-modal="true" aria-labelledby="spectate-title">
+                <h2 id="spectate-title">Are you sure?</h2>
+                <p id="spectate-text">Are you sure you want to spectate? You will spectate until you leave this server.</p>
+                <div id="spectate-actions">
+                    <button id="spectate-yes-btn" type="button">Yes</button>
+                    <button id="spectate-no-btn" type="button">No</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="shop-overlay" aria-hidden="true">
+            <div id="shop-dialog" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+                <button id="shop-close-btn" type="button" aria-label="Close shop">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true">
+                        <line x1="5" y1="5" x2="19" y2="19"/>
+                        <line x1="19" y1="5" x2="5" y2="19"/>
+                    </svg>
+                </button>
+                <h2 id="shop-title">Shop</h2>
+                <div id="shop-tabs" role="tablist" aria-label="Shop categories">
+                    <button id="shop-tab-items" class="shop-tab-btn active" type="button" role="tab" aria-selected="true" data-shop-tab="items">Items</button>
+                    <button id="shop-tab-armor" class="shop-tab-btn" type="button" role="tab" aria-selected="false" data-shop-tab="armor">Armor</button>
+                    <button id="shop-tab-units" class="shop-tab-btn" type="button" role="tab" aria-selected="false" data-shop-tab="units">Units</button>
+                </div>
+                <div id="shop-units-status">Allies: 0/8</div>
+                <div id="shop-grid"></div>
+            </div>
+        </div>
+        <div id="shop-tooltip" aria-hidden="true">
+            <div id="shop-tooltip-title"></div>
+            <div id="shop-tooltip-type"></div>
+            <div id="shop-tooltip-cost"></div>
+            <div id="shop-tooltip-desc"></div>
+            <div id="shop-tooltip-stats"></div>
+        </div>
+        <div id="map-overlay" aria-hidden="true">
+            <div id="map-expanded-box" role="dialog" aria-modal="true" aria-label="Map">
+                <canvas id="expanded-map-canvas"></canvas>
+            </div>
+        </div>
+        <div id="admin-mod-overlay" aria-hidden="true">
+            <div id="admin-mod-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-mod-title">
+                <button id="admin-mod-close-btn" type="button" aria-label="Close moderation">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true">
+                        <line x1="5" y1="5" x2="19" y2="19"/>
+                        <line x1="19" y1="5" x2="5" y2="19"/>
+                    </svg>
+                </button>
+                <h2 id="admin-mod-title">Moderation</h2>
+                <input type="text" id="admin-mod-reason-input" maxlength="100" placeholder="Kick / ban reason (optional)" autocomplete="off" spellcheck="false">
+                <div class="admin-section-label">Players</div>
+                <div id="admin-mod-player-list"></div>
+                <div id="admin-mod-ban-section">
+                    <div class="admin-section-label">Banned IPs</div>
+                    <div id="admin-mod-ban-list"></div>
+                </div>
+            </div>
+        </div>
+        <div id="admin-panel-overlay" aria-hidden="true">
+            <div id="admin-panel-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-panel-title">
+                <button id="admin-panel-close-btn" type="button" aria-label="Close admin panel">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true">
+                        <line x1="5" y1="5" x2="19" y2="19"/>
+                        <line x1="19" y1="5" x2="5" y2="19"/>
+                    </svg>
+                </button>
+                <h2 id="admin-panel-title">Admin Panel</h2>
+                <div id="admin-spawn-grid"></div>
+                <div class="admin-section-label admin-panel-section-label">Private Items</div>
+                <div id="admin-items-grid"></div>
+                <div id="admin-actions">
+                    <button id="admin-revive-btn" type="button">Revive Self</button>
+                    <button id="admin-skip-wave-btn" type="button">Skip Wave</button>
+                    <button id="admin-restart-game-btn" type="button">Restart Game</button>
+                </div>
+            </div>
+        </div>
+        <div id="admin-spawn-faction-menu" aria-hidden="true">
+            <div id="admin-spawn-faction-title">Spawn Faction</div>
+            <div id="admin-spawn-count-row">
+                <label id="admin-spawn-count-label" for="admin-spawn-count-input">Amount</label>
+                <input id="admin-spawn-count-input" type="number" min="1" max="100" step="1" value="1" inputmode="numeric">
+            </div>
+            <button type="button" class="admin-spawn-faction-btn rarebot" data-spawn-faction="rarebot">Rarebot Faction</button>
+            <button type="button" class="admin-spawn-faction-btn goodbot" data-spawn-faction="goodbot">Goodbot Faction</button>
+            <button type="button" class="admin-spawn-faction-btn mapbot" data-spawn-faction="mapbot">Mapbot Faction</button>
+            <button type="button" class="admin-spawn-faction-btn techbot" data-spawn-faction="techbot">Techbot Faction</button>
+        </div>
+        <div id="wave-leaderboard-overlay" aria-hidden="true">
+            <div id="wave-leaderboard-dialog" role="dialog" aria-modal="true" aria-labelledby="wave-leaderboard-title">
+                <button id="wave-leaderboard-close-btn" type="button" aria-label="Close wave leaderboard">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true">
+                        <line x1="5" y1="5" x2="19" y2="19"/>
+                        <line x1="19" y1="5" x2="5" y2="19"/>
+                    </svg>
+                </button>
+                <h2 id="wave-leaderboard-title">Wave Leaderboard</h2>
+                <div id="wave-leaderboard-subtitle">All-Time Best Waves</div>
+                <div id="wave-leaderboard-rows"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="game.js?v=18"></script>
+</body>
+</html>
