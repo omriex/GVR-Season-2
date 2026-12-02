@@ -4866,7 +4866,7 @@ function update(dt) {
 
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
-            if ((e.kind || 'rarebot') === 'dropship') continue;
+            if ((e.kind || 'rarebot') === 'dropship' || (e.kind || 'rarebot') === 'purgation') continue;
             const ew = e.width || 48;
             const eh = e.height || 48;
             stepEntitySprintAnim(
@@ -4990,9 +4990,11 @@ function update(dt) {
 
     for (const id in serverEnemies) {
         const e = serverEnemies[id];
-        if ((e.kind || 'rarebot') !== 'purgation' || !e.surgeDashing) continue;
+        if ((e.kind || 'rarebot') !== 'purgation') continue;
+        const isSliding = Boolean(e.surgeDashing || e.warpsliding || (e.warpslideUntil && e.warpslideUntil > performance.now()));
+        if (!isSliding) continue;
         e._surgeAfterimageAccum = (e._surgeAfterimageAccum || 0) + dt;
-        if (e._surgeAfterimageAccum >= 0.022) {
+        if (e._surgeAfterimageAccum >= 0.010) {
             e._surgeAfterimageAccum = 0;
             const ew = e.width || 48;
             const eh = e.height || 48;
@@ -5002,7 +5004,7 @@ function update(dt) {
                 angle: e.renderAngle ?? e.angle ?? 0,
                 size: ew * (e.scale || 1),
                 age: 0,
-                life: 0.28
+                life: 0.35
             });
         }
     }
@@ -7941,20 +7943,20 @@ function render() {
                 ctx.save();
                 ctx.translate(ax, ay);
                 ctx.rotate(ai.angle);
-                ctx.globalAlpha = 0.52 * alpha;
+                ctx.globalAlpha = 0.65 * alpha;
                 if (isSpriteReady(purgationImg)) {
                     ctx.drawImage(purgationImg, -ai.size * 0.5, -ai.size * 0.5, ai.size, ai.size);
                 } else {
-                    ctx.fillStyle = '#cc1128';
+                    ctx.fillStyle = '#b80c23';
                     ctx.beginPath();
                     ctx.arc(0, 0, ai.size * 0.48, 0, Math.PI * 2);
                     ctx.fill();
                 }
-                ctx.globalAlpha = 0.42 * alpha;
-                ctx.strokeStyle = '#ff2a40';
-                ctx.lineWidth = 2.2;
+                ctx.globalAlpha = 0.52 * alpha;
+                ctx.strokeStyle = '#b80c23';
+                ctx.lineWidth = 2.6;
                 ctx.beginPath();
-                ctx.arc(0, 0, ai.size * (0.56 + 0.18 * (1 - alpha)), 0, Math.PI * 2);
+                ctx.arc(0, 0, ai.size * (0.54 + 0.14 * (1 - alpha)), 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.restore();
             }
@@ -9961,7 +9963,7 @@ async function connectToServer() {
             const dy = Number(data.destY) || sy;
             const nowMs = performance.now();
             if (data.stage === 'charge') {
-                const dur = Math.max(120, Number(data.durationMs) || 280);
+                const dur = Math.max(80, Number(data.durationMs) || 140);
                 purgationSurgeTethers.set(data.id, {
                     startX: sx,
                     startY: sy,
@@ -9971,7 +9973,7 @@ async function connectToServer() {
                     durationMs: dur,
                     expiresAt: nowMs + dur + 140
                 });
-                playSpatialSound('dropslide', sx, sy, { playbackRate: 0.72, volumeMult: 1.35 });
+                playSpatialSound('laserCannonShot', sx, sy, { playbackRate: 1.45, volumeMult: 1.15 });
             } else if (data.stage === 'dash') {
                 purgationSurgeTethers.delete(data.id);
                 grenadeShockwaves.push({
@@ -9997,12 +9999,23 @@ async function connectToServer() {
                     age: 0,
                     life: 0.36
                 });
-                spawnGrenadeExplosionParticles(sx, sy, lRad * 0.75, 'rarebot');
                 playSpatialSound('explosion', sx, sy, { playbackRate: 0.72, volumeMult: 1.4 });
                 addCameraShake(0.75, sx, sy);
             } else if (data.stage === 'cancel') {
                 purgationSurgeTethers.delete(data.id);
             }
+            return;
+        }
+        if (data.type === 'purgation_warpslide') {
+            const sx = Number(data.x) || 0;
+            const sy = Number(data.y) || 0;
+            const dur = Math.max(120, Number(data.durationMs) || 280);
+            const nowMs = performance.now();
+            if (serverEnemies[data.id]) {
+                serverEnemies[data.id].warpslideUntil = nowMs + dur;
+            }
+            playSpatialSound('laserCannonShot', sx, sy, { playbackRate: 1.65, volumeMult: 1.15 });
+            playSpatialSound('blade', sx, sy, { playbackRate: 1.25, volumeMult: 0.95 });
             return;
         }
         if (data.type === 'techbot_heavy_charge') {
@@ -10105,6 +10118,9 @@ async function connectToServer() {
         }
 
         if (data.type === 'dropslide') {
+            if (data.kind === 'enemy' && serverEnemies[data.id] && (serverEnemies[data.id].kind || 'rarebot') === 'purgation') {
+                return;
+            }
             const dx = Number(data.dx) || 0;
             const dy = Number(data.dy) || 0;
             let wx = Number(data.x) || 0;
@@ -11005,6 +11021,8 @@ async function connectToServer() {
                         existing.sledgeSpin = Number(incoming.sledgeSpin) || 0;
                         existing.surgeCharge = Number(incoming.surgeCharge) || 0;
                         existing.surgeDashing = Boolean(incoming.surgeDashing);
+                        existing.warpsliding = Boolean(incoming.warpsliding);
+                        existing.hammerBlock = Boolean(incoming.hammerBlock);
                         existing.eyeLaserCharge = Number(incoming.eyeLaserCharge) || 0;
                         existing.eyeLaserAngle = Number.isFinite(incoming.eyeLaserAngle) ? Number(incoming.eyeLaserAngle) : existing.angle;
                         if (existing.blasterCharge <= 0 && existing.eyeLaserCharge <= 0 && existing.cataclysmCharge <= 0) {
@@ -11054,6 +11072,8 @@ async function connectToServer() {
                             sledgeSpin: Number(incoming.sledgeSpin) || 0,
                             surgeCharge: Number(incoming.surgeCharge) || 0,
                             surgeDashing: Boolean(incoming.surgeDashing),
+                            warpsliding: Boolean(incoming.warpsliding),
+                            hammerBlock: Boolean(incoming.hammerBlock),
                             eyeLaserCharge: Number(incoming.eyeLaserCharge) || 0,
                             eyeLaserAngle: Number.isFinite(incoming.eyeLaserAngle) ? Number(incoming.eyeLaserAngle) : (incoming.angle || 0),
                             invincible: Boolean(incoming.invincible),
