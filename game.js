@@ -141,7 +141,8 @@ const WORLD = {
         fgChunks: [],
         wallChunkBounds: [],
         fgChunkBounds: [],
-        fullMapCanvas: null
+        fullMapCanvas: null,
+        renderedMapVersion: null
     },
     CAMERA: { x: null, y: null, width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT },
     INPUTS: {
@@ -3591,8 +3592,13 @@ function startMapbotThemeAudio(ctxAudio) {
     }
 }
 
+let lastMapbotAudioSyncAt = 0;
+
 function updateMapbotThemeAudio() {
     if (!audioCtx) return;
+    const nowPerf = performance.now();
+    if (nowPerf - lastMapbotAudioSyncAt < 80) return;
+    lastMapbotAudioSyncAt = nowPerf;
 
     const musicVol = window.GAME_AUDIO_SETTINGS ? Number(window.GAME_AUDIO_SETTINGS.musicVolume) : 1;
     let closestDistSq = Infinity;
@@ -3624,9 +3630,8 @@ function updateMapbotThemeAudio() {
         if (mapbotThemeGain && mapbotThemeSource) {
             const tNow = audioCtx.currentTime;
             mapbotThemeGain.gain.setTargetAtTime(0, tNow, 0.08);
-            const nowMs = performance.now();
-            if (!mapbotThemeSilenceAt) mapbotThemeSilenceAt = nowMs;
-            if (nowMs - mapbotThemeSilenceAt > 450) {
+            if (!mapbotThemeSilenceAt) mapbotThemeSilenceAt = nowPerf;
+            if (nowPerf - mapbotThemeSilenceAt > 450) {
                 stopMapbotThemeAudio();
             }
         }
@@ -3781,8 +3786,13 @@ function startPurgationThemeAudio(ctxAudio) {
     }
 }
 
+let lastPurgationAudioSyncAt = 0;
+
 function updatePurgationThemeAudio() {
     if (!audioCtx) return;
+    const nowPerf = performance.now();
+    if (nowPerf - lastPurgationAudioSyncAt < 80) return;
+    lastPurgationAudioSyncAt = nowPerf;
 
     const musicVol = window.GAME_AUDIO_SETTINGS ? Number(window.GAME_AUDIO_SETTINGS.musicVolume) : 1;
     let closestDistSq = Infinity;
@@ -3814,9 +3824,8 @@ function updatePurgationThemeAudio() {
         if (purgationThemeGain && purgationThemeSource) {
             const tNow = audioCtx.currentTime;
             purgationThemeGain.gain.setTargetAtTime(0, tNow, 0.08);
-            const nowMs = performance.now();
-            if (!purgationThemeSilenceAt) purgationThemeSilenceAt = nowMs;
-            if (nowMs - purgationThemeSilenceAt > 450) {
+            if (!purgationThemeSilenceAt) purgationThemeSilenceAt = nowPerf;
+            if (nowPerf - purgationThemeSilenceAt > 450) {
                 stopPurgationThemeAudio();
             }
         }
@@ -3944,49 +3953,23 @@ function preRenderMap() {
     fullCanvas.height = fullH;
     const fullCtx = fullCanvas.getContext('2d');
     fullCtx.imageSmoothingEnabled = false;
-    fullCtx.clearRect(0, 0, fullW, fullH);
-    const fullLayers = ['floor1', 'floor2', 'wall', 'tree'];
-    const fullWallGrid = WORLD.MAP.mapData.wall;
-    for (let li = 0; li < fullLayers.length; li++) {
-        const fullLayerName = fullLayers[li];
-        const grid = WORLD.MAP.mapData[fullLayerName];
-        if (!grid) continue;
-        for (let r = 0; r < WORLD.MAP.rows; r++) {
-            const rowArr = grid[r];
-            if (!rowArr) continue;
-            const wallRow = fullWallGrid ? fullWallGrid[r] : null;
-            for (let c = 0; c < WORLD.MAP.columns; c++) {
-                const cell = rowArr[c];
-                if (!cell) continue;
-                if (fullLayerName === 'floor1' && cell.tx === 5 && cell.ty === 48 && wallRow && wallRow[c]) continue;
-                const sInset = 0.5;
-                const ts = WORLD.MAP.tileSize;
-                const sSize = ts - sInset * 2;
-                const sx = cell.tx * ts + sInset;
-                const sy = cell.ty * ts + sInset;
-                const rotDeg = ((Math.round(cell.r || 0) % 360) + 360) % 360;
-                const dx = c * mapTilePx;
-                const dy = r * mapTilePx;
-                if (rotDeg === 0) {
-                    fullCtx.drawImage(tilesheetImg, sx, sy, sSize, sSize, dx, dy, mapTilePx, mapTilePx);
-                } else {
-                    fullCtx.save();
-                    if (rotDeg === 90) {
-                        fullCtx.transform(0, 1, -1, 0, dx + mapTilePx, dy);
-                        fullCtx.drawImage(tilesheetImg, sx, sy, sSize, sSize, 0, 0, mapTilePx, mapTilePx);
-                    } else if (rotDeg === 180) {
-                        fullCtx.transform(-1, 0, 0, -1, dx + mapTilePx, dy + mapTilePx);
-                        fullCtx.drawImage(tilesheetImg, sx, sy, sSize, sSize, 0, 0, mapTilePx, mapTilePx);
-                    } else if (rotDeg === 270) {
-                        fullCtx.transform(0, -1, 1, 0, dx, dy + mapTilePx);
-                        fullCtx.drawImage(tilesheetImg, sx, sy, sSize, sSize, 0, 0, mapTilePx, mapTilePx);
-                    } else {
-                        fullCtx.translate(dx + mapTilePx / 2, dy + mapTilePx / 2);
-                        fullCtx.rotate((rotDeg * Math.PI) / 180);
-                        fullCtx.drawImage(tilesheetImg, sx, sy, sSize, sSize, -mapTilePx / 2, -mapTilePx / 2, mapTilePx, mapTilePx);
-                    }
-                    fullCtx.restore();
-                }
+    const chunkScale = mapTilePx / Math.max(1, WORLD.MAP.tileSize);
+    const chunkDrawSize = WORLD.MAP.chunkSize * chunkScale;
+    for (let cy = 0; cy < numCY; cy++) {
+        for (let cx = 0; cx < numCX; cx++) {
+            const dx = cx * chunkDrawSize;
+            const dy = cy * chunkDrawSize;
+            const bg = WORLD.MAP.bgChunks[cy][cx];
+            if (bg) {
+                fullCtx.drawImage(bg, dx, dy, chunkDrawSize, chunkDrawSize);
+            }
+            const wc = WORLD.MAP.wallChunks[cy][cx];
+            if (wc && !WORLD.MAP.wallChunkEmpty[cy][cx]) {
+                fullCtx.drawImage(wc, dx, dy, chunkDrawSize, chunkDrawSize);
+            }
+            const fg = WORLD.MAP.fgChunks[cy][cx];
+            if (fg && !WORLD.MAP.fgChunkEmpty[cy][cx]) {
+                fullCtx.drawImage(fg, dx, dy, chunkDrawSize, chunkDrawSize);
             }
         }
     }
@@ -4100,11 +4083,16 @@ function loadAssets() {
     if (tilesheetImg.complete && tilesheetImg.naturalWidth > 0) {
         preRenderMap();
     }
+    let refreshIconsTimer = 0;
     const refreshIcons = () => {
-        calibratedWeaponMetrics.clear();
-        scaledSpriteCache.clear();
-        refreshAdminSpawnIcons();
-        refreshShopUnitIcons();
+        if (refreshIconsTimer) return;
+        refreshIconsTimer = setTimeout(() => {
+            refreshIconsTimer = 0;
+            calibratedWeaponMetrics.clear();
+            scaledSpriteCache.clear();
+            refreshAdminSpawnIcons();
+            refreshShopUnitIcons();
+        }, 0);
     };
     goodbotImg.onload = refreshIcons;
     rarebotImg.onload = refreshIcons;
@@ -4994,8 +4982,11 @@ function update(dt) {
         const isSliding = Boolean(e.surgeDashing || e.warpsliding || (e.warpslideUntil && e.warpslideUntil > performance.now()));
         if (!isSliding) continue;
         e._surgeAfterimageAccum = (e._surgeAfterimageAccum || 0) + dt;
-        if (e._surgeAfterimageAccum >= 0.010) {
+        if (e._surgeAfterimageAccum >= 0.022) {
             e._surgeAfterimageAccum = 0;
+            if (purgationSurgeAfterimages.length >= 18) {
+                purgationSurgeAfterimages.shift();
+            }
             const ew = e.width || 48;
             const eh = e.height || 48;
             purgationSurgeAfterimages.push({
@@ -5004,7 +4995,7 @@ function update(dt) {
                 angle: e.renderAngle ?? e.angle ?? 0,
                 size: ew * (e.scale || 1),
                 age: 0,
-                life: 0.35
+                life: 0.26
             });
         }
     }
@@ -6142,6 +6133,46 @@ function getScaledSpriteCanvas(key, img, sx, sy, sw, sh, logicalW, logicalH) {
     return c;
 }
 
+function getCachedGlowSprite(key, img, sx, sy, sw, sh, logicalW, logicalH, glowColor, padRatio = 0.25) {
+    if (!isSpriteReady(img)) return null;
+    const vs = Math.max(0.5, WORLD.SYSTEM.viewScale || 1);
+    if (scaledSpriteViewScale !== vs) {
+        scaledSpriteCache.clear();
+        scaledSpriteViewScale = vs;
+    }
+    const cacheKey = `${key}_glow_${glowColor}`;
+    let cached = scaledSpriteCache.get(cacheKey);
+    if (cached) return cached;
+    const mipScale = vs * 1.25;
+    const baseW = Math.max(8, Math.ceil(logicalW * mipScale));
+    const baseH = Math.max(8, Math.ceil(logicalH * mipScale));
+    const padX = Math.max(6, Math.ceil(baseW * padRatio));
+    const padY = Math.max(6, Math.ceil(baseH * padRatio));
+    const c = document.createElement('canvas');
+    c.width = baseW + padX * 2;
+    c.height = baseH + padY * 2;
+    const cctx = c.getContext('2d');
+    cctx.imageSmoothingEnabled = true;
+    cctx.shadowColor = glowColor;
+    cctx.shadowBlur = Math.max(6, Math.round(14 * mipScale));
+    cctx.drawImage(img, sx, sy, sw, sh, padX, padY, baseW, baseH);
+    const out = { canvas: c, padRatioX: padX / baseW, padRatioY: padY / baseH };
+    scaledSpriteCache.set(cacheKey, out);
+    return out;
+}
+
+function drawGlowSpriteLayer(targetCtx, key, img, sx, sy, sw, sh, dx, dy, dw, dh, glowColor, alpha = 1) {
+    if (alpha <= 0.01) return;
+    const glow = getCachedGlowSprite(key, img, sx, sy, sw, sh, dw, dh, glowColor);
+    if (!glow) return;
+    const px = dw * glow.padRatioX;
+    const py = dh * glow.padRatioY;
+    targetCtx.save();
+    targetCtx.globalAlpha *= Math.max(0, Math.min(1, alpha));
+    targetCtx.drawImage(glow.canvas, dx - px, dy - py, dw + px * 2, dh + py * 2);
+    targetCtx.restore();
+}
+
 function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, entityKey, nowMs) {
     if (weapon === 'none') return;
     ctx.save();
@@ -6702,6 +6733,9 @@ function drawPurgationSledgeAndHands(targetCtx, B, scale, opts) {
     const sSize = getSpriteSize(purgationSledgeImg);
     const sh = 1.66 * B;
     const sw = sh * (sSize.w / Math.max(1, sSize.h));
+    const baseSh = 1.66 * 48;
+    const baseSw = baseSh * (sSize.w / Math.max(1, sSize.h));
+    const sledgeMip = getScaledSpriteCanvas('purg_sledge', purgationSledgeImg, 0, 0, sSize.w, sSize.h, baseSw, baseSh) || purgationSledgeImg;
     const behind = Boolean(opts && opts.behind);
     const swingEntry = opts ? opts.swingEntry : null;
     const sledgeCharge = opts ? Math.max(0, Math.min(1, opts.sledgeCharge || 0)) : 0;
@@ -6751,9 +6785,8 @@ function drawPurgationSledgeAndHands(targetCtx, B, scale, opts) {
         targetCtx.save();
         targetCtx.translate(cx, cy);
         targetCtx.rotate(hammerRot);
-        targetCtx.shadowColor = 'rgba(255, 22, 46, 0.95)';
-        targetCtx.shadowBlur = (10 + 8 * Math.sin(sledgeSpin * Math.PI)) * scale;
-        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        drawGlowSpriteLayer(targetCtx, 'purg_sledge', purgationSledgeImg, 0, 0, sSize.w, sSize.h, -sw * 0.5, -sh * 0.5, sw, sh, 'rgba(255, 22, 46, 0.95)', 0.7 + 0.3 * Math.sin(sledgeSpin * Math.PI));
+        targetCtx.drawImage(sledgeMip, -sw * 0.5, -sh * 0.5, sw, sh);
         targetCtx.restore();
 
         drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
@@ -6777,9 +6810,8 @@ function drawPurgationSledgeAndHands(targetCtx, B, scale, opts) {
         targetCtx.save();
         targetCtx.translate(cx, cy);
         targetCtx.rotate(hammerRot);
-        targetCtx.shadowColor = 'rgba(255, 26, 48, 0.92)';
-        targetCtx.shadowBlur = 12 * scale * pullBack;
-        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        drawGlowSpriteLayer(targetCtx, 'purg_sledge', purgationSledgeImg, 0, 0, sSize.w, sSize.h, -sw * 0.5, -sh * 0.5, sw, sh, 'rgba(255, 22, 46, 0.95)', 0.85 * pullBack);
+        targetCtx.drawImage(sledgeMip, -sw * 0.5, -sh * 0.5, sw, sh);
         targetCtx.restore();
 
         drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
@@ -6836,7 +6868,7 @@ function drawPurgationSledgeAndHands(targetCtx, B, scale, opts) {
         targetCtx.save();
         targetCtx.translate(cx, cy);
         targetCtx.rotate(hammerRot);
-        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        targetCtx.drawImage(sledgeMip, -sw * 0.5, -sh * 0.5, sw, sh);
         targetCtx.restore();
 
         drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
@@ -6887,9 +6919,8 @@ function drawPurgationSledgeAndHands(targetCtx, B, scale, opts) {
         targetCtx.translate(cx, cy);
         targetCtx.rotate(hammerRot);
         targetCtx.scale(blockScale, blockScale);
-        targetCtx.shadowColor = 'rgba(255, 36, 56, 0.98)';
-        targetCtx.shadowBlur = (12 + 18 * Math.max(e * 0.7, hammerBlockFlash)) * scale;
-        targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+        drawGlowSpriteLayer(targetCtx, 'purg_sledge', purgationSledgeImg, 0, 0, sSize.w, sSize.h, -sw * 0.5, -sh * 0.5, sw, sh, 'rgba(255, 22, 46, 0.95)', Math.min(1, Math.max(e * 0.75, hammerBlockFlash)));
+        targetCtx.drawImage(sledgeMip, -sw * 0.5, -sh * 0.5, sw, sh);
         targetCtx.restore();
 
         drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize * blockScale);
@@ -6914,10 +6945,9 @@ function drawPurgationSledgeAndHands(targetCtx, B, scale, opts) {
     targetCtx.rotate(hammerRot);
     if (sledgeCharge > 0.005) {
         const pulse = 0.72 + 0.28 * Math.sin(nowMs * 0.032);
-        targetCtx.shadowColor = 'rgba(255, 24, 46, 0.96)';
-        targetCtx.shadowBlur = (8 + 18 * sledgeCharge * pulse) * scale;
+        drawGlowSpriteLayer(targetCtx, 'purg_sledge', purgationSledgeImg, 0, 0, sSize.w, sSize.h, -sw * 0.5, -sh * 0.5, sw, sh, 'rgba(255, 22, 46, 0.95)', Math.min(1, sledgeCharge * pulse));
     }
-    targetCtx.drawImage(purgationSledgeImg, -sw * 0.5, -sh * 0.5, sw, sh);
+    targetCtx.drawImage(sledgeMip, -sw * 0.5, -sh * 0.5, sw, sh);
     targetCtx.restore();
 
     drawPurgationHand(targetCtx, hx1, hy1, hammerRot, handSize);
@@ -7051,26 +7081,30 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 const bSize = getSpriteSize(purgationBlastersImg);
                 const bw = 0.50 * B;
                 const bh = bw * (bSize.h / Math.max(1, bSize.w));
+                const baseBw = 0.50 * 48;
+                const baseBh = baseBw * (bSize.h / Math.max(1, bSize.w));
+                const blasterMip = getScaledSpriteCanvas('purg_blaster', purgationBlastersImg, 0, 0, bSize.w, bSize.h, baseBw, baseBh) || purgationBlastersImg;
                 const flareTilt = 0.10 * blasterChargeVal;
                 ctx.save();
                 ctx.translate(-0.715 * B, -0.18 * B + leftRecoilPx + leftSprintPump);
                 if (flareTilt > 0.002) {
                     ctx.rotate(-flareTilt);
-                    ctx.shadowColor = 'rgba(255, 28, 48, 0.9)';
-                    ctx.shadowBlur = 11 * blasterChargeVal * scale;
+                    drawGlowSpriteLayer(ctx, 'purg_blaster', purgationBlastersImg, 0, 0, bSize.w, bSize.h, -bw * 0.5, -bh * 0.5, bw, bh, 'rgba(255, 28, 48, 0.9)', blasterChargeVal);
                 }
-                ctx.drawImage(purgationBlastersImg, -bw * 0.5, -bh * 0.5, bw, bh);
+                ctx.drawImage(blasterMip, -bw * 0.5, -bh * 0.5, bw, bh);
                 ctx.restore();
 
                 ctx.save();
                 ctx.translate(0.715 * B, -0.18 * B + rightRecoilPx + rightSprintPump);
                 if (flareTilt > 0.002) {
                     ctx.rotate(flareTilt);
-                    ctx.shadowColor = 'rgba(255, 28, 48, 0.9)';
-                    ctx.shadowBlur = 11 * blasterChargeVal * scale;
+                    ctx.save();
+                    ctx.scale(-1, 1);
+                    drawGlowSpriteLayer(ctx, 'purg_blaster', purgationBlastersImg, 0, 0, bSize.w, bSize.h, -bw * 0.5, -bh * 0.5, bw, bh, 'rgba(255, 28, 48, 0.9)', blasterChargeVal);
+                    ctx.restore();
                 }
                 ctx.scale(-1, 1);
-                ctx.drawImage(purgationBlastersImg, -bw * 0.5, -bh * 0.5, bw, bh);
+                ctx.drawImage(blasterMip, -bw * 0.5, -bh * 0.5, bw, bh);
                 ctx.restore();
             }
         } else {
@@ -7088,7 +7122,13 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
 
         const bodySpr = isPurg ? purgationImg : mapbotImg;
         if (isSpriteReady(bodySpr)) {
-            ctx.drawImage(bodySpr, -B * 0.5, -B * 0.5, B, B);
+            if (isPurg) {
+                const bodySz = getSpriteSize(bodySpr);
+                const bodyMip = getScaledSpriteCanvas('purg_body', bodySpr, 0, 0, bodySz.w, bodySz.h, 48, 48) || bodySpr;
+                ctx.drawImage(bodyMip, -B * 0.5, -B * 0.5, B, B);
+            } else {
+                ctx.drawImage(bodySpr, -B * 0.5, -B * 0.5, B, B);
+            }
         } else {
             ctx.fillStyle = isPurg ? '#141418' : '#a824ff';
             ctx.beginPath();
@@ -7111,15 +7151,17 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
             ctx.save();
             ctx.translate(0, -0.5098 * B);
             ctx.scale(cScale, cScale);
-            if (catCharge > 0.005) {
-                ctx.shadowColor = 'rgba(255, 22, 46, 0.96)';
-                ctx.shadowBlur = (8 + 18 * catCharge) * scale;
-            }
             if (isSpriteReady(coreSpr)) {
                 const cSize = getSpriteSize(coreSpr);
                 const cw = 0.54 * B;
                 const ch = cw * (cSize.h / Math.max(1, cSize.w));
-                ctx.drawImage(coreSpr, -cw * 0.5, -ch * 0.5, cw, ch);
+                const baseCw = 0.54 * 48;
+                const baseCh = baseCw * (cSize.h / Math.max(1, cSize.w));
+                const coreMip = getScaledSpriteCanvas('purg_core', coreSpr, 0, 0, cSize.w, cSize.h, baseCw, baseCh) || coreSpr;
+                if (catCharge > 0.005) {
+                    drawGlowSpriteLayer(ctx, 'purg_core', coreSpr, 0, 0, cSize.w, cSize.h, -cw * 0.5, -ch * 0.5, cw, ch, 'rgba(255, 22, 46, 0.96)', catCharge);
+                }
+                ctx.drawImage(coreMip, -cw * 0.5, -ch * 0.5, cw, ch);
             } else {
                 const cw = 0.54 * B;
                 const ch = 0.22 * B;
@@ -7154,6 +7196,10 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
             const clw = isPurg ? 1.24 * B : 1.2305 * B;
             const clh = isPurg ? clw * (cDims.h / Math.max(1, cDims.w)) : 0.3125 * B;
             const clawBaseY = isPurg ? 0.16 : 0.3457;
+            const baseClw = isPurg ? 1.24 * 48 : 1.2305 * 48;
+            const baseClh = isPurg ? baseClw * (cDims.h / Math.max(1, cDims.w)) : 0.3125 * 48;
+            const clawKey = isPurg ? 'purg_claws' : 'mapbot_claws';
+            const clawMip = getScaledSpriteCanvas(clawKey, activeClawsImg, 0, 0, cDims.w, cDims.h, baseClw, baseClh) || activeClawsImg;
             if (gkActive) {
                 const hitMs = gloryKillAnim.hitMs || 1700;
                 const durMs = gloryKillAnim.durationMs || 2100;
@@ -7240,10 +7286,10 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 if (clawRot !== 0) ctx.rotate(clawRot);
                 ctx.scale(clawLiftScale, clawLiftScale);
                 if (chargeGlow > 0.05) {
-                    ctx.shadowColor = isPurg ? 'rgba(255, 22, 46, 0.96)' : 'rgba(220, 72, 255, 0.9)';
-                    ctx.shadowBlur = (isPurg ? 16 : 14) * chargeGlow * scale;
+                    const gc = isPurg ? 'rgba(255, 22, 46, 0.96)' : 'rgba(220, 72, 255, 0.9)';
+                    drawGlowSpriteLayer(ctx, clawKey, activeClawsImg, 0, 0, cDims.w, cDims.h, -clw * 0.5, -clh * 0.5, clw, clh, gc, chargeGlow);
                 }
-                ctx.drawImage(activeClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
+                ctx.drawImage(clawMip, -clw * 0.5, -clh * 0.5, clw, clh);
                 ctx.restore();
 
                 if (gkElapsed >= hitMs && gkElapsed < hitMs + 240) {
@@ -7283,9 +7329,8 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 ctx.save();
                 ctx.translate(shakeX, clawYOffset + shakeY);
                 ctx.scale(clawLiftScale, clawLiftScale);
-                ctx.shadowColor = glowColor;
-                ctx.shadowBlur = (8 + 18 * ease * pulse) * scale;
-                ctx.drawImage(activeClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
+                drawGlowSpriteLayer(ctx, clawKey, activeClawsImg, 0, 0, cDims.w, cDims.h, -clw * 0.5, -clh * 0.5, clw, clh, glowColor, Math.min(1, ease * pulse));
+                ctx.drawImage(clawMip, -clw * 0.5, -clh * 0.5, clw, clh);
                 ctx.restore();
 
                 ctx.save();
@@ -7304,17 +7349,27 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 const clawCy = (clawBaseY - (isPurg ? 0.66 : 0.94) * blockBlend) * B - clawLungePx;
                 const inwardShift = 0.19 * B * blockBlend;
                 const tiltAngle = 0.44 * blockBlend;
+                const leftClawMip = getScaledSpriteCanvas(`${clawKey}_L`, activeClawsImg, 0, 0, halfNatW, natH, baseClw * 0.5, baseClh) || activeClawsImg;
+                const rightClawMip = getScaledSpriteCanvas(`${clawKey}_R`, activeClawsImg, halfNatW, 0, natW - halfNatW, natH, baseClw * 0.5, baseClh) || activeClawsImg;
 
                 ctx.save();
                 ctx.translate(-halfClw * 0.5 + inwardShift, clawCy);
                 ctx.rotate(tiltAngle);
-                ctx.drawImage(activeClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                if (leftClawMip === activeClawsImg) {
+                    ctx.drawImage(activeClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                } else {
+                    ctx.drawImage(leftClawMip, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                }
                 ctx.restore();
 
                 ctx.save();
                 ctx.translate(halfClw * 0.5 - inwardShift, clawCy);
                 ctx.rotate(-tiltAngle);
-                ctx.drawImage(activeClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                if (rightClawMip === activeClawsImg) {
+                    ctx.drawImage(activeClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                } else {
+                    ctx.drawImage(rightClawMip, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                }
                 ctx.restore();
 
                 ctx.save();
@@ -7336,6 +7391,8 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 const outwardTilt = 0.24 * groundBlend;
                 const pressScaleX = 1 + 0.06 * groundBlend;
                 const pressScaleY = 1 - 0.18 * groundBlend;
+                const leftClawMip = getScaledSpriteCanvas(`${clawKey}_L`, activeClawsImg, 0, 0, halfNatW, natH, baseClw * 0.5, baseClh) || activeClawsImg;
+                const rightClawMip = getScaledSpriteCanvas(`${clawKey}_R`, activeClawsImg, halfNatW, 0, natW - halfNatW, natH, baseClw * 0.5, baseClh) || activeClawsImg;
 
                 ctx.save();
                 ctx.fillStyle = `rgba(0, 0, 0, ${(0.28 * groundBlend).toFixed(3)})`;
@@ -7351,25 +7408,33 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 ctx.translate(-halfClw * 0.5 - outwardShift, clawCy);
                 ctx.rotate(-outwardTilt);
                 ctx.scale(pressScaleX, pressScaleY);
-                ctx.drawImage(activeClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                if (leftClawMip === activeClawsImg) {
+                    ctx.drawImage(activeClawsImg, 0, 0, halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                } else {
+                    ctx.drawImage(leftClawMip, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                }
                 ctx.restore();
 
                 ctx.save();
                 ctx.translate(halfClw * 0.5 + outwardShift, clawCy);
                 ctx.rotate(outwardTilt);
                 ctx.scale(pressScaleX, pressScaleY);
-                ctx.drawImage(activeClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                if (rightClawMip === activeClawsImg) {
+                    ctx.drawImage(activeClawsImg, halfNatW, 0, natW - halfNatW, natH, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                } else {
+                    ctx.drawImage(rightClawMip, -halfClw * 0.5, -clh * 0.5, halfClw, clh);
+                }
                 ctx.restore();
             } else {
                 const heavyScale = isHeavySwing ? (1 + 0.28 * Math.max(0, Math.min(1, swingOffset || 0))) : 1;
                 if (isHeavySwing && heavyScale > 1.01) {
                     const cy = clawBaseY * B - clawLungePx;
+                    const glowColor = isPurg || faction === 'rarebot' ? 'rgba(255, 32, 52, 0.96)' : 'rgba(232, 92, 255, 0.95)';
                     ctx.save();
                     ctx.translate(0, cy);
                     ctx.scale(heavyScale, heavyScale);
-                    ctx.shadowColor = isPurg || faction === 'rarebot' ? 'rgba(255, 32, 52, 0.96)' : 'rgba(232, 92, 255, 0.95)';
-                    ctx.shadowBlur = 14 * scale;
-                    ctx.drawImage(activeClawsImg, -clw * 0.5, -clh * 0.5, clw, clh);
+                    drawGlowSpriteLayer(ctx, clawKey, activeClawsImg, 0, 0, cDims.w, cDims.h, -clw * 0.5, -clh * 0.5, clw, clh, glowColor, 0.9);
+                    ctx.drawImage(clawMip, -clw * 0.5, -clh * 0.5, clw, clh);
                     ctx.restore();
                     if ((swingOffset || 0) > 0.25) {
                         const sa = Math.min(1, ((swingOffset || 0) - 0.25) / 1.1);
@@ -7384,7 +7449,7 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                         ctx.restore();
                     }
                 } else {
-                    ctx.drawImage(activeClawsImg, -clw * 0.5, clawBaseY * B - clawLungePx - clh * 0.5, clw, clh);
+                    ctx.drawImage(clawMip, -clw * 0.5, clawBaseY * B - clawLungePx - clh * 0.5, clw, clh);
                 }
             }
         }
@@ -7945,7 +8010,9 @@ function render() {
                 ctx.rotate(ai.angle);
                 ctx.globalAlpha = 0.65 * alpha;
                 if (isSpriteReady(purgationImg)) {
-                    ctx.drawImage(purgationImg, -ai.size * 0.5, -ai.size * 0.5, ai.size, ai.size);
+                    const pSz = getSpriteSize(purgationImg);
+                    const pMip = getScaledSpriteCanvas('purg_body', purgationImg, 0, 0, pSz.w, pSz.h, 48, 48) || purgationImg;
+                    ctx.drawImage(pMip, -ai.size * 0.5, -ai.size * 0.5, ai.size, ai.size);
                 } else {
                     ctx.fillStyle = '#b80c23';
                     ctx.beginPath();
@@ -9494,21 +9561,32 @@ function normalizeWsUrl(rawUrl) {
     return u;
 }
 
+let cachedResolvedWsUrl = null;
+
 async function resolveWsUrl() {
+    if (cachedResolvedWsUrl) return cachedResolvedWsUrl;
     if (isNodeHostedOrigin()) {
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        return proto + '//' + window.location.host;
+        cachedResolvedWsUrl = proto + '//' + window.location.host;
+        return cachedResolvedWsUrl;
     }
-    if (CLOUDFLARED_WSS_URL) return normalizeWsUrl(CLOUDFLARED_WSS_URL);
+    if (CLOUDFLARED_WSS_URL) {
+        cachedResolvedWsUrl = normalizeWsUrl(CLOUDFLARED_WSS_URL);
+        return cachedResolvedWsUrl;
+    }
     try {
         const res = await fetch('config.json', { cache: 'no-store' });
         if (res.ok) {
             const cfg = await res.json();
-            if (cfg && cfg.wssUrl) return normalizeWsUrl(cfg.wssUrl);
+            if (cfg && cfg.wssUrl) {
+                cachedResolvedWsUrl = normalizeWsUrl(cfg.wssUrl);
+                return cachedResolvedWsUrl;
+            }
         }
     } catch (_) {}
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return proto + '//' + window.location.host;
+    cachedResolvedWsUrl = proto + '//' + window.location.host;
+    return cachedResolvedWsUrl;
 }
 
 async function connectToServer() {
@@ -9608,8 +9686,11 @@ async function connectToServer() {
             if (inMainMenu && !suppressReloadDisconnect) {
                 setMenuError(typeof data.regionError === 'string' ? data.regionError : '');
             }
-            applyMapPayload(data.map);
-            preRenderMap();
+            if (data.map && (WORLD.MAP.bgChunks.length === 0 || !data.mapVersion || data.mapVersion !== WORLD.MAP.renderedMapVersion)) {
+                applyMapPayload(data.map);
+                preRenderMap();
+                WORLD.MAP.renderedMapVersion = data.mapVersion || null;
+            }
             WORLD.SYSTEM.isReady = true;
             resizeCanvas();
             if (!WORLD.SYSTEM._gameLoopRunning) {
@@ -9636,8 +9717,11 @@ async function connectToServer() {
             setAdminStatus(Boolean(data.isAdmin));
             enterGameUI();
 
-            applyMapPayload(data.map);
-            preRenderMap();
+            if (data.map && (WORLD.MAP.bgChunks.length === 0 || !data.mapVersion || data.mapVersion !== WORLD.MAP.renderedMapVersion)) {
+                applyMapPayload(data.map);
+                preRenderMap();
+                WORLD.MAP.renderedMapVersion = data.mapVersion || null;
+            }
 
             ME.x = data.x;
             ME.y = data.y;
