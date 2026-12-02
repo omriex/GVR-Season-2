@@ -533,6 +533,10 @@ canvas {
     color: #ffffff;
 }
 
+.boss-health-bar.purgation-boss .boss-bar-title {
+    color: #ff2e3d;
+}
+
 .boss-bar-track {
     position: relative;
     width: 100%;
@@ -560,6 +564,10 @@ canvas {
 
 .boss-health-bar.omega-boss .boss-bar-fill {
     background-color: #e6edf5;
+}
+
+.boss-health-bar.purgation-boss .boss-bar-fill {
+    background-color: #b80f22;
 }
 
 .boss-bar-value {
@@ -1078,6 +1086,10 @@ body.touch-mode #chat-input {
     color: #ffd43b;
     letter-spacing: 0.4px;
     text-shadow: 2px 2px 0px #000000, -1px -1px 0px #000000, 1px -1px 0px #000000, -1px 1px 0px #000000;
+}
+
+#target-eliminated-banner.purgation #target-eliminated-title {
+    color: #ff4558;
 }
 
 #target-eliminated-subtitle {
