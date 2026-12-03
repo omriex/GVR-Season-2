@@ -176,6 +176,11 @@ const ME = {
     armor: null,
     sprinting: false,
     inPurgationAura: false,
+    dashUntil: 0,
+    dashDirX: 0,
+    dashDirY: 0,
+    dashSpeed: 0,
+    _dashAfterimageAccum: 0,
     chats: []
 };
 
@@ -221,6 +226,9 @@ let lastLocalShoveAt = 0;
 let lastRenderedShoveCooldownSec = -1;
 let parryReadyAt = 0;
 let lastLocalParryAt = 0;
+let dashReadyAt = 0;
+let lastLocalDashAt = 0;
+const dashAfterimages = [];
 let adminHealReadyAt = 0;
 let lastRenderedAdminHealCooldownSec = -1;
 let lastAttackSentAt = 0;
@@ -535,6 +543,11 @@ function returnToMainMenu() {
     lastRenderedShoveCooldownSec = -1;
     parryReadyAt = 0;
     lastLocalParryAt = 0;
+    dashReadyAt = 0;
+    lastLocalDashAt = 0;
+    ME.dashUntil = 0;
+    ME._dashAfterimageAccum = 0;
+    dashAfterimages.length = 0;
     activeSlot = 0;
     lastEquippedItemKey = null;
     adminHealReadyAt = 0;
@@ -3089,7 +3102,8 @@ const SOUND_FILES = {
     bulletWallImpact: 'sounds/bullet wall impact.mp3',
     grapple1: 'sounds/grapple 1.mp3',
     dropslide: 'sounds/dropslide.mp3?v=2',
-    gloryKill: 'sounds/glory kill.mp3'
+    gloryKill: 'sounds/glory kill.mp3',
+    dash: 'sounds/dash.mp3'
 };
 const soundBuffers = {
     swing: null,
@@ -3110,14 +3124,15 @@ const soundBuffers = {
     bulletWallImpact: null,
     grapple1: null,
     dropslide: null,
-    gloryKill: null
+    gloryKill: null,
+    dash: null
 };
 
 function loadSoundBuffer(key, ctxAudio) {
     if (!ctxAudio || !SOUND_FILES[key] || soundBuffers[key]) return Promise.resolve();
     if (soundBufferPromises[key]) return soundBufferPromises[key];
     soundBufferPromises[key] = fetch(encodeURI(SOUND_FILES[key]), { cache: 'no-cache' })
-        .then(res => (res.ok ? res.arrayBuffer() : null))
+        .then(res => (res.ok ? res.arrayBuffer() : (key === 'dash' ? fetch('dash.mp3', { cache: 'no-cache' }).then(r2 => (r2.ok ? r2.arrayBuffer() : null)) : null)))
         .then(arr => (arr ? ctxAudio.decodeAudioData(arr) : null))
         .then(decoded => {
             if (decoded) soundBuffers[key] = decoded;
@@ -3171,7 +3186,8 @@ const lastSoundAt = {
     grapple1: 0,
     dropslide: 0,
     mapbotCoreBlast: 0,
-    gloryKill: 0
+    gloryKill: 0,
+    dash: 0
 };
 
 function showTargetEliminatedBanner(subtitleText = 'Mapbot has been eliminated', variant = 'mapbot') {
@@ -3234,7 +3250,7 @@ function playSpatialSound(key, wx, wy, options = null) {
     const masterVol = window.GAME_AUDIO_SETTINGS ? Number(window.GAME_AUDIO_SETTINGS.soundVolume) : 1;
     if (!isFinite(masterVol) || masterVol <= 0.005) return;
     const nowMs = performance.now();
-    const minGap = key === 'mapbotCoreBlast' ? 140 : (key === 'beamerShot' ? 110 : (key === 'gloryKill' ? 100 : (key === 'bulletWallImpact' ? 70 : (key === 'explosion' ? 60 : ((key === 'swing' || key === 'hit') ? 45 : (key === 'dropslide' ? 40 : 15))))));
+    const minGap = key === 'dash' ? 100 : (key === 'mapbotCoreBlast' ? 140 : (key === 'beamerShot' ? 110 : (key === 'gloryKill' ? 100 : (key === 'bulletWallImpact' ? 70 : (key === 'explosion' ? 60 : ((key === 'swing' || key === 'hit') ? 45 : (key === 'dropslide' ? 40 : 15)))))));
     if (!(options && options.force) && nowMs - (lastSoundAt[key] || 0) < minGap) return;
 
     const ctxAudio = ensureAudioContext();
@@ -4573,6 +4589,10 @@ function sendInput(force = false) {
 }
 
 function update(dt) {
+    if (performance.now() < (ME.dashUntil || 0)) {
+        ME.vx = ME.dashDirX * ME.dashSpeed;
+        ME.vy = ME.dashDirY * ME.dashSpeed;
+    }
     const maxX = Math.max(0, WORLD.MAP.columns * WORLD.MAP.tileSize - ME.width);
     const maxY = Math.max(0, WORLD.MAP.rows * WORLD.MAP.tileSize - ME.height);
 
@@ -5010,6 +5030,60 @@ function update(dt) {
     for (const [tid, tether] of purgationSurgeTethers) {
         if (gkNowMs >= tether.expiresAt) {
             purgationSurgeTethers.delete(tid);
+        }
+    }
+    if (!inMainMenu && myId !== null) {
+        if (ME.faction !== 'spectator' && gkNowMs < (ME.dashUntil || 0)) {
+            ME._dashAfterimageAccum = (ME._dashAfterimageAccum || 0) + dt;
+            while (ME._dashAfterimageAccum >= 0.02) {
+                ME._dashAfterimageAccum -= 0.02;
+                if (dashAfterimages.length >= 60) dashAfterimages.shift();
+                dashAfterimages.push({
+                    x: ME.x + ME.width * 0.5,
+                    y: ME.y + ME.height * 0.5,
+                    angle: ME.angle,
+                    width: ME.width,
+                    height: ME.height,
+                    scale: ME.scale || 1,
+                    faction: ME.faction,
+                    armor: ME.armor || null,
+                    age: 0,
+                    life: 0.24
+                });
+            }
+        }
+        for (const id in serverPlayers) {
+            const sp = serverPlayers[id];
+            if ((sp.faction || 'goodbot') === 'spectator') continue;
+            if (sp.dashing || gkNowMs < (sp.dashUntil || 0)) {
+                sp._dashAfterimageAccum = (sp._dashAfterimageAccum || 0) + dt;
+                while (sp._dashAfterimageAccum >= 0.02) {
+                    sp._dashAfterimageAccum -= 0.02;
+                    if (dashAfterimages.length >= 60) dashAfterimages.shift();
+                    const pw = sp.width || 48;
+                    const ph = sp.height || 48;
+                    dashAfterimages.push({
+                        x: (sp.renderX ?? sp.x) + pw * 0.5,
+                        y: (sp.renderY ?? sp.y) + ph * 0.5,
+                        angle: sp.renderAngle ?? sp.angle ?? 0,
+                        width: pw,
+                        height: ph,
+                        scale: sp.scale || 1,
+                        faction: sp.faction || 'goodbot',
+                        armor: sp.armor || null,
+                        age: 0,
+                        life: 0.24
+                    });
+                }
+            }
+        }
+    }
+    for (let i = dashAfterimages.length - 1; i >= 0; i--) {
+        const ai = dashAfterimages[i];
+        ai.age += dt;
+        if (ai.age >= ai.life) {
+            dashAfterimages[i] = dashAfterimages[dashAfterimages.length - 1];
+            dashAfterimages.pop();
         }
     }
 
@@ -8030,6 +8104,43 @@ function render() {
             ctx.restore();
         }
 
+        if (dashAfterimages.length > 0) {
+            ctx.save();
+            for (let i = 0; i < dashAfterimages.length; i++) {
+                const ai = dashAfterimages[i];
+                const ax = ai.x - camX;
+                const ay = ai.y - camY;
+                const sW = (ai.width || 48) * (ai.scale || 1);
+                const sH = (ai.height || 48) * (ai.scale || 1);
+                if (ax + sW < -40 || ax - sW > camW + 40 || ay + sH < -40 || ay - sH > camH + 40) continue;
+                const alpha = Math.max(0, 1 - ai.age / ai.life);
+                const spriteImg = ai.faction === 'rarebot' ? rarebotImg : goodbotImg;
+                const bodyKey = ai.faction === 'rarebot' ? 'body_rarebot' : 'body_goodbot';
+                ctx.save();
+                ctx.translate(ax, ay);
+                ctx.rotate(ai.angle);
+                ctx.globalAlpha = 0.55 * alpha;
+                if (spriteImg.complete && spriteImg.naturalWidth > 0) {
+                    const bodyMip = getScaledSpriteCanvas(bodyKey, spriteImg, 0, 0, spriteImg.naturalWidth, spriteImg.naturalHeight, ai.width || 48, ai.height || 48) || spriteImg;
+                    ctx.drawImage(bodyMip, -sW * 0.5, -sH * 0.5, sW, sH);
+                    if (ai.armor && ai.armor.startsWith('goodbot-armor') && goodbotArmorImg.complete && goodbotArmorImg.naturalWidth > 0) {
+                        const armorMip = getScaledSpriteCanvas('armor_goodbot', goodbotArmorImg, 0, 0, goodbotArmorImg.naturalWidth, goodbotArmorImg.naturalHeight, ai.width || 48, ai.height || 48) || goodbotArmorImg;
+                        ctx.drawImage(armorMip, -sW * 0.5, -sH * 0.5, sW, sH);
+                    } else if (ai.armor === 'rarebot-armor' && rarebotArmorImg.complete && rarebotArmorImg.naturalWidth > 0) {
+                        const armorMip = getScaledSpriteCanvas('armor_rarebot', rarebotArmorImg, 0, 0, rarebotArmorImg.naturalWidth, rarebotArmorImg.naturalHeight, ai.width || 48, ai.height || 48) || rarebotArmorImg;
+                        ctx.drawImage(armorMip, -sW * 0.5, -sH * 0.5, sW, sH);
+                    }
+                } else {
+                    ctx.fillStyle = ai.faction === 'rarebot' ? '#cc3f3f' : '#b833ff';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, sW * 0.48, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
             const ek = e.kind || 'rarebot';
@@ -9971,6 +10082,24 @@ async function connectToServer() {
             return;
         }
 
+        if (data.type === 'player_dash') {
+            const nowMs = performance.now();
+            const dur = Math.max(80, Number(data.durationMs) || 160);
+            if (data.id === myId) {
+                if (nowMs - lastLocalDashAt >= 250) {
+                    ME.dashUntil = nowMs + dur;
+                    ME._dashAfterimageAccum = 0.02;
+                    playSpatialSound('dash', Number(data.x) || (ME.x + ME.width * 0.5), Number(data.y) || (ME.y + ME.height * 0.5), { force: true });
+                }
+            } else if (serverPlayers[data.id]) {
+                const sp = serverPlayers[data.id];
+                sp.dashUntil = nowMs + dur;
+                sp._dashAfterimageAccum = 0.02;
+                playSpatialSound('dash', Number(data.x) || ((sp.renderX ?? sp.x) + (sp.width || 48) * 0.5), Number(data.y) || ((sp.renderY ?? sp.y) + (sp.height || 48) * 0.5));
+            }
+            return;
+        }
+
         if (data.type === 'player_parry') {
             const pKind = data.kind || 'player';
             const pKey = `${pKind}:${data.id}`;
@@ -11015,6 +11144,7 @@ async function connectToServer() {
                     existing.width = incoming.width || existing.width || 48;
                     existing.height = incoming.height || existing.height || 48;
                     if (incoming.name !== undefined) existing.name = incoming.name;
+                    existing.dashing = Boolean(incoming.dashing);
                     existing.isAdmin = pIsAdmin;
                     existing.faction = pFaction;
                     existing.armor = incoming.armor || null;
@@ -11037,6 +11167,7 @@ async function connectToServer() {
                 } else {
                     serverPlayers[id] = {
                         ...incoming,
+                        dashing: Boolean(incoming.dashing),
                         isAdmin: pIsAdmin,
                         faction: pFaction,
                         armor: incoming.armor || null,
@@ -11645,6 +11776,15 @@ window.addEventListener('keydown', e => {
         return;
     }
     if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+    if (e.code === 'Space' || e.key === ' ') {
+        if (!inMainMenu && myId !== null) {
+            e.preventDefault();
+            if (!e.repeat) {
+                triggerDash();
+            }
+        }
+        return;
+    }
     if (e.key.toLowerCase() === 't' && !inMainMenu && myId !== null && isAdmin) {
         e.preventDefault();
         if (ws && ws.readyState === WebSocket.OPEN && WORLD.CAMERA.x !== null) {
@@ -11862,6 +12002,59 @@ function triggerParry() {
     ws.send(JSON.stringify({
         type: 'parry',
         angle: roundedParryAngle
+    }));
+}
+
+function triggerDash() {
+    ensureAudioContext();
+    if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
+    if (ME.faction === 'spectator') return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+    const nowMs = performance.now();
+    if (nowMs < dashReadyAt || nowMs < (ME.dashUntil || 0)) return;
+    if ((ME.energy || 0) < 50) return;
+
+    const input = getInputState();
+    let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    const dLen = Math.hypot(dx, dy);
+    if (dLen > 0.001) {
+        dx /= dLen;
+        dy /= dLen;
+    } else {
+        dx = Math.sin(ME.angle);
+        dy = -Math.cos(ME.angle);
+    }
+
+    const tileSize = WORLD.MAP.tileSize || 64;
+    const dashDurationMs = 160;
+    const dashSpeed = (2.0 * tileSize) / (dashDurationMs / 1000);
+
+    lastLocalDashAt = nowMs;
+    dashReadyAt = nowMs + 400;
+    ME.dashUntil = nowMs + dashDurationMs;
+    ME.dashDirX = dx;
+    ME.dashDirY = dy;
+    ME.dashSpeed = dashSpeed;
+    ME._dashAfterimageAccum = 0.02;
+    ME.vx = dx * dashSpeed;
+    ME.vy = dy * dashSpeed;
+    ME.energy = Math.max(0, (ME.energy || 0) - 50);
+    updateStatsUI();
+
+    playSpatialSound('dash', ME.x + ME.width * 0.5, ME.y + ME.height * 0.5, { force: true });
+
+    const roundedDashAngle = Math.round(ME.angle * 1000) / 1000;
+    lastSentAngle = roundedDashAngle;
+    lastInputSendTime = nowMs;
+    ws.send(JSON.stringify({
+        type: 'dash',
+        up: input.up,
+        down: input.down,
+        left: input.left,
+        right: input.right,
+        angle: roundedDashAngle
     }));
 }
 
