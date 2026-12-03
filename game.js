@@ -12019,13 +12019,9 @@ function triggerDash() {
     let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
     const dLen = Math.hypot(dx, dy);
-    if (dLen > 0.001) {
-        dx /= dLen;
-        dy /= dLen;
-    } else {
-        dx = Math.sin(ME.angle);
-        dy = -Math.cos(ME.angle);
-    }
+    if (dLen <= 0.001) return;
+    dx /= dLen;
+    dy /= dLen;
 
     const tileSize = WORLD.MAP.tileSize || 64;
     const dashDurationMs = 160;
