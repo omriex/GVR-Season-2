@@ -117,7 +117,7 @@ const adminItemsGrid = document.getElementById('admin-items-grid');
 const adminSpawnFactionMenu = document.getElementById('admin-spawn-faction-menu');
 const adminSpawnFactionTitle = document.getElementById('admin-spawn-faction-title');
 const adminSpawnCountInput = document.getElementById('admin-spawn-count-input');
-const adminSpawnFactionButtons = document.querySelectorAll('#admin-spawn-faction-menu .admin-spawn-faction-btn');
+const adminSpawnFactionButtons = Array.from(document.querySelectorAll('#admin-spawn-faction-menu .admin-spawn-faction-btn'));
 const adminReviveBtn = document.getElementById('admin-revive-btn');
 const adminSkipWaveBtn = document.getElementById('admin-skip-wave-btn');
 const adminRestartGameBtn = document.getElementById('admin-restart-game-btn');
@@ -582,7 +582,9 @@ function returnToMainMenu() {
     for (let i = 0; i < bossBarSlots.length; i++) {
         const slot = bossBarSlots[i];
         slot.el.classList.add('hidden');
-        slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss');
+        slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'factionless-boss');
+        if (slot.fill) slot.fill.style.background = '';
+        if (slot.title) slot.title.style.color = '';
     }
     lastRenderedHealth = -1;
     lastRenderedEnergy = -1;
@@ -948,6 +950,7 @@ function renderAdminModDialog() {
             let fCls = '';
             if (p.faction === 'rarebot') fCls = ' rarebot';
             else if (p.faction === 'spectator') fCls = ' spectator';
+            else if (p.faction === 'factionless') fCls = ' factionless';
             nameEl.className = 'admin-mod-name' + fCls;
             nameEl.textContent = formatDisplayName(p.name, Boolean(p.isAdmin));
             rowEl.appendChild(nameEl);
@@ -1957,7 +1960,7 @@ function drawDropshipSprite(targetCtx, x, y, sW, sH, faction, angle, nowMs = per
         targetCtx.ellipse(0, 0, sW * 0.32, sH * 0.42, 0, 0, Math.PI * 2);
         targetCtx.fill();
         targetCtx.stroke();
-        targetCtx.fillStyle = faction === 'goodbot' ? '#b833ff' : '#ff2a2a';
+        targetCtx.fillStyle = faction === 'factionless' ? '#ffffff' : (faction === 'goodbot' ? '#b833ff' : '#ff2a2a');
         targetCtx.beginPath();
         targetCtx.arc(0, -sH * 0.12, sW * 0.1, 0, Math.PI * 2);
         targetCtx.fill();
@@ -4287,7 +4290,9 @@ function updateBossHealthBar() {
         for (let i = 0; i < bossBarSlots.length; i++) {
             const slot = bossBarSlots[i];
             slot.el.classList.add('hidden');
-            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss', 'purgation-boss');
+            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss', 'purgation-boss', 'factionless-boss');
+            if (slot.fill) slot.fill.style.background = '';
+            if (slot.title) slot.title.style.color = '';
         }
         return;
     }
@@ -4299,7 +4304,9 @@ function updateBossHealthBar() {
         const slot = bossBarSlots[i];
         if (i >= shownCount) {
             slot.el.classList.add('hidden');
-            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss', 'purgation-boss');
+            slot.el.classList.remove('rarebot-boss', 'ally-boss', 'mapbot-boss', 'omega-boss', 'purgation-boss', 'factionless-boss');
+            if (slot.fill) slot.fill.style.background = '';
+            if (slot.title) slot.title.style.color = '';
             continue;
         }
         const item = activeBosses[i];
@@ -4307,16 +4314,24 @@ function updateBossHealthBar() {
         const bossFaction = boss.faction || item.defaultFaction;
         const isOmegaBoss = boss.kind === 'omega';
         const isPurgationBoss = boss.kind === 'purgation';
+        const isFactionlessBoss = bossFaction === 'factionless';
         slot.el.classList.remove('hidden');
         slot.el.classList.toggle('rarebot-boss', bossFaction === 'rarebot' && !isOmegaBoss && !isPurgationBoss);
         slot.el.classList.toggle('ally-boss', bossFaction === 'goodbot' && !isOmegaBoss && !isPurgationBoss);
         slot.el.classList.toggle('mapbot-boss', bossFaction === 'mapbot');
         slot.el.classList.toggle('omega-boss', isOmegaBoss);
         slot.el.classList.toggle('purgation-boss', isPurgationBoss);
-        if (slot.title) slot.title.textContent = boss.name || item.defaultName;
+        slot.el.classList.toggle('factionless-boss', isFactionlessBoss);
+        if (slot.title) {
+            slot.title.textContent = boss.name || item.defaultName;
+            slot.title.style.color = isFactionlessBoss ? '#ffffff' : '';
+        }
         const maxHp = Math.max(1, Math.round(boss.maxHealth || item.defaultMaxHp));
         const hp = Math.max(0, Math.min(maxHp, Math.round(boss.health || 0)));
-        if (slot.fill) slot.fill.style.width = `${(hp / maxHp) * 100}%`;
+        if (slot.fill) {
+            slot.fill.style.width = `${(hp / maxHp) * 100}%`;
+            slot.fill.style.background = isFactionlessBoss ? '#ffffff' : '';
+        }
         if (slot.value) slot.value.textContent = `${hp} / ${maxHp}`;
     }
 }
@@ -4475,6 +4490,7 @@ function updateLeaderboard(entries) {
         if (entry.faction === 'rarebot') factionClass = ' leaderboard-name-rarebot';
         else if (entry.faction === 'techbot') factionClass = ' leaderboard-name-techbot';
         else if (entry.faction === 'spectator') factionClass = ' leaderboard-name-spectator';
+        else if (entry.faction === 'factionless') factionClass = ' leaderboard-name-factionless';
         nameEl.className = 'leaderboard-name' + factionClass;
         nameEl.textContent = formatDisplayName(entry.name, Boolean(entry.isAdmin));
         const scoreEl = document.createElement('span');
@@ -4494,6 +4510,7 @@ function appendChatLog(name, text, faction = 'goodbot', isAdminFlag = false) {
     if (faction === 'rarebot') factionClass = ' chat-log-name-rarebot';
     else if (faction === 'techbot') factionClass = ' chat-log-name-techbot';
     else if (faction === 'spectator') factionClass = ' chat-log-name-spectator';
+    else if (faction === 'factionless') factionClass = ' chat-log-name-factionless';
     nameEl.className = 'chat-log-name' + factionClass;
     nameEl.textContent = formatDisplayName(name, Boolean(isAdminFlag));
     entry.appendChild(nameEl);
@@ -5870,7 +5887,7 @@ function getLabelSprite(label, faction) {
     if (faction === 'rarebot') cctx.fillStyle = '#f00000';
     else if (faction === 'techbot') cctx.fillStyle = '#2d9cff';
     else if (faction === 'mapbot') cctx.fillStyle = '#e040ff';
-    else if (faction === 'spectator') cctx.fillStyle = '#ffffff';
+    else if (faction === 'spectator' || faction === 'factionless') cctx.fillStyle = '#ffffff';
     else cctx.fillStyle = '#d84aff';
 
     const baselineY = 18;
@@ -6496,12 +6513,16 @@ function drawBotHands(x, y, sW, sH, angle, swingOffset, spriteKind, weapon, enti
         ? 'rgba(255, 58, 58, 0.95)'
         : (leftHeavyFaction === 'mapbot'
             ? 'rgba(228, 76, 255, 0.95)'
-            : (leftHeavyFaction === 'goodbot' ? 'rgba(216, 92, 255, 0.95)' : 'rgba(45, 156, 255, 0.95)'));
+            : (leftHeavyFaction === 'factionless'
+                ? 'rgba(255, 255, 255, 0.95)'
+                : (leftHeavyFaction === 'goodbot' ? 'rgba(216, 92, 255, 0.95)' : 'rgba(45, 156, 255, 0.95)')));
     const leftArcRgb = leftHeavyFaction === 'rarebot'
         ? '255, 110, 110'
         : (leftHeavyFaction === 'mapbot'
             ? '242, 132, 255'
-            : (leftHeavyFaction === 'goodbot' ? '232, 132, 255' : '110, 198, 255'));
+            : (leftHeavyFaction === 'factionless'
+                ? '255, 255, 255'
+                : (leftHeavyFaction === 'goodbot' ? '232, 132, 255' : '110, 198, 255')));
     const leftPivotX = -sW * 0.44 * HANDS_SCALE;
     const leftPivotY = -sH * 0.45 * HANDS_SCALE;
     const swingAtten = Math.abs(swingOffset) > 0.03 ? 0.2 : 1;
@@ -7397,9 +7418,11 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 const shakeY = shakeAmp > 0 ? Math.cos(nowMs * 0.17) * shakeAmp : 0;
                 const clawLiftScale = 1 + (isPurg ? 0.34 : 0.48) * ease;
                 const clawYOffset = (clawBaseY + (isPurg ? 0.28 : 0.42) * ease) * B;
-                const glowColor = isPurg || faction === 'rarebot'
-                    ? 'rgba(255, 28, 48, 0.96)'
-                    : (faction === 'goodbot' ? 'rgba(216, 92, 255, 0.95)' : 'rgba(228, 76, 255, 0.95)');
+                const glowColor = faction === 'factionless'
+                    ? 'rgba(255, 255, 255, 0.95)'
+                    : (isPurg || faction === 'rarebot'
+                        ? 'rgba(255, 28, 48, 0.96)'
+                        : (faction === 'goodbot' ? 'rgba(216, 92, 255, 0.95)' : 'rgba(228, 76, 255, 0.95)'));
                 ctx.save();
                 ctx.translate(shakeX, clawYOffset + shakeY);
                 ctx.scale(clawLiftScale, clawLiftScale);
@@ -7447,9 +7470,11 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 ctx.restore();
 
                 ctx.save();
-                ctx.strokeStyle = isPurg
-                    ? `rgba(255, 42, 62, ${(0.62 * blockBlend).toFixed(3)})`
-                    : `rgba(224, 96, 255, ${(0.55 * blockBlend).toFixed(3)})`;
+                ctx.strokeStyle = faction === 'factionless'
+                    ? `rgba(255, 255, 255, ${(0.62 * blockBlend).toFixed(3)})`
+                    : (isPurg
+                        ? `rgba(255, 42, 62, ${(0.62 * blockBlend).toFixed(3)})`
+                        : `rgba(224, 96, 255, ${(0.55 * blockBlend).toFixed(3)})`);
                 ctx.lineWidth = Math.max(1.8, B * 0.055);
                 ctx.beginPath();
                 ctx.arc(0, -0.18 * B, B * 0.58, -Math.PI * 0.84, -Math.PI * 0.16);
@@ -7503,7 +7528,9 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                 const heavyScale = isHeavySwing ? (1 + 0.28 * Math.max(0, Math.min(1, swingOffset || 0))) : 1;
                 if (isHeavySwing && heavyScale > 1.01) {
                     const cy = clawBaseY * B - clawLungePx;
-                    const glowColor = isPurg || faction === 'rarebot' ? 'rgba(255, 32, 52, 0.96)' : 'rgba(232, 92, 255, 0.95)';
+                    const glowColor = faction === 'factionless'
+                        ? 'rgba(255, 255, 255, 0.95)'
+                        : (isPurg || faction === 'rarebot' ? 'rgba(255, 32, 52, 0.96)' : 'rgba(232, 92, 255, 0.95)');
                     ctx.save();
                     ctx.translate(0, cy);
                     ctx.scale(heavyScale, heavyScale);
@@ -7513,9 +7540,11 @@ function drawEntity(x, y, width, height, angle, scale, label, faction, showHands
                     if ((swingOffset || 0) > 0.25) {
                         const sa = Math.min(1, ((swingOffset || 0) - 0.25) / 1.1);
                         ctx.save();
-                        ctx.strokeStyle = isPurg || faction === 'rarebot'
-                            ? `rgba(255, 62, 78, ${(0.94 * sa).toFixed(3)})`
-                            : `rgba(242, 132, 255, ${(0.92 * sa).toFixed(3)})`;
+                        ctx.strokeStyle = faction === 'factionless'
+                            ? `rgba(255, 255, 255, ${(0.92 * sa).toFixed(3)})`
+                            : (isPurg || faction === 'rarebot'
+                                ? `rgba(255, 62, 78, ${(0.94 * sa).toFixed(3)})`
+                                : `rgba(242, 132, 255, ${(0.92 * sa).toFixed(3)})`);
                         ctx.lineWidth = Math.max(2.6, B * 0.11);
                         ctx.beginPath();
                         ctx.arc(0, -0.34 * B, B * (0.56 + 0.36 * sa), -Math.PI * 0.9, -Math.PI * 0.1);
@@ -8029,6 +8058,9 @@ function render() {
                 } else if (eFac === 'goodbot') {
                     ctx.fillStyle = 'rgba(184, 51, 255, 0.11)';
                     ctx.strokeStyle = 'rgba(218, 130, 255, 0.34)';
+                } else if (eFac === 'factionless') {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
                 } else {
                     ctx.fillStyle = 'rgba(224, 64, 255, 0.12)';
                     ctx.strokeStyle = 'rgba(232, 112, 255, 0.38)';
@@ -8746,7 +8778,7 @@ function render() {
             const eInTree = isWorldPointInTree(eWorldCX, eWorldCY);
             let showBars = false;
             if (!eInTree && ME.faction !== 'spectator') {
-                if (eFaction === ME.faction) {
+                if (eFaction === ME.faction && eFaction !== 'factionless') {
                     const edx = eWorldCX - meCX;
                     const edy = eWorldCY - meCY;
                     showBars = (edx * edx + edy * edy) <= 260 * 260;
@@ -8789,7 +8821,7 @@ function render() {
             const aInTree = isWorldPointInTree(aWorldCX, aWorldCY);
             let showBars = false;
             if (!aInTree && ME.faction !== 'spectator') {
-                if (aFaction === ME.faction) {
+                if (aFaction === ME.faction && aFaction !== 'factionless') {
                     const adx = aWorldCX - meCX;
                     const ady = aWorldCY - meCY;
                     showBars = (adx * adx + ady * ady) <= 260 * 260;
@@ -8828,7 +8860,7 @@ function render() {
             const pInTree = isWorldPointInTree(pWorldCX, pWorldCY);
             let showBars = false;
             if (!pInTree && ME.faction !== 'spectator') {
-                if (pFaction === ME.faction) {
+                if (pFaction === ME.faction && pFaction !== 'factionless') {
                     const adx = pWorldCX - meCX;
                     const ady = pWorldCY - meCY;
                     showBars = (adx * adx + ady * ady) <= 260 * 260;
@@ -9567,9 +9599,9 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((e.renderY ?? e.y) + (e.height || 48) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r, 0, Math.PI * 2);
-        mctx.fillStyle = isPurgation ? '#7a0616' : (ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a')));
+        mctx.fillStyle = ef === 'factionless' ? '#ffffff' : (isPurgation ? '#7a0616' : (ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a'))));
         mctx.fill();
-        mctx.strokeStyle = isBoss ? '#ffffff' : 'rgba(0, 0, 0, 0.85)';
+        mctx.strokeStyle = (isBoss && ef !== 'factionless') ? '#ffffff' : 'rgba(0, 0, 0, 0.85)';
         mctx.stroke();
     }
 
@@ -9581,7 +9613,7 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((a.renderY ?? a.y) + (a.height || 48) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r, 0, Math.PI * 2);
-        mctx.fillStyle = af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : (af === 'techbot' ? '#2d9cff' : '#b833ff'));
+        mctx.fillStyle = af === 'factionless' ? '#ffffff' : (af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : (af === 'techbot' ? '#2d9cff' : '#b833ff')));
         mctx.fill();
         mctx.strokeStyle = af === 'mapbot' ? '#ffffff' : 'rgba(0, 0, 0, 0.85)';
         mctx.stroke();
@@ -9595,7 +9627,7 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((p.renderY ?? p.y) + (p.height || 48) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r, 0, Math.PI * 2);
-        mctx.fillStyle = pf === 'rarebot' ? '#ff2a2a' : (pf === 'techbot' ? '#2d9cff' : '#b833ff');
+        mctx.fillStyle = pf === 'factionless' ? '#ffffff' : (pf === 'rarebot' ? '#ff2a2a' : (pf === 'techbot' ? '#2d9cff' : '#b833ff'));
         mctx.fill();
         mctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
         mctx.stroke();
@@ -9606,9 +9638,9 @@ function renderMapView(targetCanvas, baseRadius) {
         const my = ((ME.y + ME.height * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(mx, my, r * 1.15, 0, Math.PI * 2);
-        mctx.fillStyle = ME.faction === 'rarebot' ? '#ff2a2a' : (ME.faction === 'techbot' ? '#2d9cff' : '#b833ff');
+        mctx.fillStyle = ME.faction === 'factionless' ? '#ffffff' : (ME.faction === 'rarebot' ? '#ff2a2a' : (ME.faction === 'techbot' ? '#2d9cff' : '#b833ff'));
         mctx.fill();
-        mctx.strokeStyle = '#ffffff';
+        mctx.strokeStyle = ME.faction === 'factionless' ? 'rgba(0, 0, 0, 0.85)' : '#ffffff';
         mctx.stroke();
     }
 
@@ -9620,9 +9652,9 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((e.renderY ?? e.y) + (e.height || 224) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
-        mctx.fillStyle = ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a'));
+        mctx.fillStyle = ef === 'factionless' ? '#ffffff' : (ef === 'mapbot' ? '#d84aff' : (ef === 'goodbot' ? '#b833ff' : (ef === 'techbot' ? '#2d9cff' : '#ff2a2a')));
         mctx.fill();
-        mctx.strokeStyle = '#ffffff';
+        mctx.strokeStyle = ef === 'factionless' ? 'rgba(0, 0, 0, 0.85)' : '#ffffff';
         mctx.stroke();
     }
 
@@ -9634,9 +9666,9 @@ function renderMapView(targetCanvas, baseRadius) {
         const cy = (((a.renderY ?? a.y) + (a.height || 224) * 0.5) / mapH) * ph;
         mctx.beginPath();
         mctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
-        mctx.fillStyle = af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : (af === 'techbot' ? '#2d9cff' : '#b833ff'));
+        mctx.fillStyle = af === 'factionless' ? '#ffffff' : (af === 'mapbot' ? '#d84aff' : (af === 'rarebot' ? '#ff2a2a' : (af === 'techbot' ? '#2d9cff' : '#b833ff')));
         mctx.fill();
-        mctx.strokeStyle = '#ffffff';
+        mctx.strokeStyle = af === 'factionless' ? 'rgba(0, 0, 0, 0.85)' : '#ffffff';
         mctx.stroke();
     }
 }
@@ -10819,11 +10851,11 @@ async function connectToServer() {
                 atkFaction = victimFaction === 'goodbot' ? 'rarebot' : 'goodbot';
             }
             const isHammerBlock = Boolean(data.blocked && data.blockKind === 'hammer-block');
-            if (!isEmotionalHit && !isPurgAuraHit && !isHammerBlock && (atkFaction === 'goodbot' || atkFaction === 'rarebot' || atkFaction === 'techbot' || atkFaction === 'mapbot')) {
+            if (!isEmotionalHit && !isPurgAuraHit && !isHammerBlock && (atkFaction === 'goodbot' || atkFaction === 'rarebot' || atkFaction === 'techbot' || atkFaction === 'mapbot' || atkFaction === 'factionless')) {
                 hitPointMarkers.push({
                     x: hx,
                     y: hy,
-                    color: atkFaction === 'rarebot' ? '#ff2a2a' : (atkFaction === 'techbot' ? '#2d9cff' : (atkFaction === 'mapbot' ? '#e040ff' : '#b833ff')),
+                    color: atkFaction === 'factionless' ? '#ffffff' : (atkFaction === 'rarebot' ? '#ff2a2a' : (atkFaction === 'techbot' ? '#2d9cff' : (atkFaction === 'mapbot' ? '#e040ff' : '#b833ff'))),
                     age: 0,
                     life: 0.6
                 });
@@ -12361,6 +12393,24 @@ window.addEventListener('DOMContentLoaded', () => {
     refreshAdminReviveButton();
 
     if (adminSpawnFactionMenu) {
+        if (!document.getElementById('factionless-style')) {
+            const styleEl = document.createElement('style');
+            styleEl.id = 'factionless-style';
+            styleEl.textContent = '.admin-spawn-faction-btn[data-spawn-faction="factionless"]{color:#ffffff;border-color:rgba(255,255,255,0.65);}.admin-spawn-faction-btn[data-spawn-faction="factionless"]:hover{background:rgba(255,255,255,0.18);}.leaderboard-name-factionless,.chat-log-name-factionless,.admin-mod-name.factionless{color:#ffffff;}.factionless-boss{border-color:rgba(255,255,255,0.85);}';
+            document.head.appendChild(styleEl);
+        }
+        if (!adminSpawnFactionMenu.querySelector('.admin-spawn-faction-btn[data-spawn-faction="factionless"]')) {
+            const factionlessBtn = document.createElement('button');
+            factionlessBtn.type = 'button';
+            factionlessBtn.className = 'admin-spawn-faction-btn factionless';
+            factionlessBtn.dataset.spawnFaction = 'factionless';
+            factionlessBtn.textContent = 'Factionless';
+            const btnParent = (adminSpawnFactionButtons.length > 0 && adminSpawnFactionButtons[adminSpawnFactionButtons.length - 1].parentElement)
+                ? adminSpawnFactionButtons[adminSpawnFactionButtons.length - 1].parentElement
+                : adminSpawnFactionMenu;
+            btnParent.appendChild(factionlessBtn);
+            adminSpawnFactionButtons.push(factionlessBtn);
+        }
         adminSpawnFactionMenu.addEventListener('mousedown', (e) => {
             e.stopPropagation();
         });
