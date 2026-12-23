@@ -125,6 +125,38 @@ const waveLeaderboardBtn = document.getElementById('wave-leaderboard-btn');
 const waveLeaderboardOverlay = document.getElementById('wave-leaderboard-overlay');
 const waveLeaderboardCloseBtn = document.getElementById('wave-leaderboard-close-btn');
 const waveLeaderboardRows = document.getElementById('wave-leaderboard-rows');
+const battleModeBtn = document.getElementById('battle-mode-btn');
+const adminBattleModeBtn = document.getElementById('admin-battle-mode-btn');
+const battleModeOverlay = document.getElementById('battle-mode-overlay');
+const battleModeDialog = document.getElementById('battle-mode-dialog');
+const battleModeCloseBtn = document.getElementById('battle-mode-close-btn');
+const battleModeStatusBadge = document.getElementById('battle-mode-status-badge');
+const battleStartBtn = document.getElementById('battle-start-btn');
+const battlePauseBtn = document.getElementById('battle-pause-btn');
+const battleUnpauseBtn = document.getElementById('battle-unpause-btn');
+const battleClearBtn = document.getElementById('battle-clear-btn');
+const battleModeTabButtons = Array.from(document.querySelectorAll('#battle-mode-tabs .shop-tab-btn'));
+const battleModeGrid = document.getElementById('battle-mode-grid');
+const battlePreviewImg = document.getElementById('battle-preview-img');
+const battlePreviewName = document.getElementById('battle-preview-name');
+const battlePreviewKind = document.getElementById('battle-preview-kind');
+const battlePreviewDesc = document.getElementById('battle-preview-desc');
+const battlePreviewBaseStats = document.getElementById('battle-preview-base-stats');
+const battleStatName = document.getElementById('battle-stat-name');
+const battleStatFaction = document.getElementById('battle-stat-faction');
+const battleStatHealth = document.getElementById('battle-stat-health');
+const battleStatSpeed = document.getElementById('battle-stat-speed');
+const battleStatSize = document.getElementById('battle-stat-size');
+const battleStatDamage = document.getElementById('battle-stat-damage');
+const battleStatDr = document.getElementById('battle-stat-dr');
+const battleStatEnergy = document.getElementById('battle-stat-energy');
+const battleStatAmount = document.getElementById('battle-stat-amount');
+const battleRotDecBtn = document.getElementById('battle-rot-dec-btn');
+const battleRotDisplay = document.getElementById('battle-rot-display');
+const battleRotIncBtn = document.getElementById('battle-rot-inc-btn');
+const battleResetStatsBtn = document.getElementById('battle-reset-stats-btn');
+const battleDeselectBtn = document.getElementById('battle-deselect-btn');
+const battleModeHint = document.getElementById('battle-mode-hint');
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -327,6 +359,13 @@ let isSpectateDialogOpen = false;
 let isShopOpen = false;
 let isModDialogOpen = false;
 let isAdminPanelOpen = false;
+let isBattleModeOpen = false;
+let battleModeTab = 'goodbots';
+let battleSelectedEntity = null;
+let battleHoveredTile = null;
+let battleRotationDeg = 0;
+let battleModeState = { active: false, running: false, paused: false };
+let battleModeErrorTimer = null;
 let adminSpawnFactionTarget = null;
 let isChatMinimized = false;
 let isMinimapMinimized = false;
@@ -472,6 +511,7 @@ function enterGameUI() {
     syncSpectateButtonVisibility();
     if (adminModBtn) adminModBtn.classList.toggle('visible', isAdmin);
     if (adminPanelBtn) adminPanelBtn.classList.toggle('visible', isAdmin);
+    if (battleModeBtn) battleModeBtn.classList.toggle('visible', isAdmin);
     if (mainMenu) mainMenu.classList.add('slide-up');
     if (gameUI) {
         gameUI.style.display = 'block';
@@ -605,6 +645,8 @@ function returnToMainMenu() {
     closeModDialog();
     closeAdminSpawnFactionMenu();
     closeAdminPanel();
+    closeBattleMode();
+    battleModeState = { active: false, running: false, paused: false };
     setMapExpanded(false);
     currentWaveNumber = 0;
     applyGameStateUI({
@@ -741,6 +783,7 @@ function openWaveLeaderboard() {
     if (isShopOpen) closeShop();
     if (isModDialogOpen) closeModDialog();
     if (isAdminPanelOpen) closeAdminPanel();
+    if (isBattleModeOpen) closeBattleMode();
     if (isMapExpanded) setMapExpanded(false);
     isWaveLeaderboardOpen = true;
     clearHeldInputs();
@@ -902,6 +945,9 @@ function setAdminStatus(nextAdmin) {
     if (adminPanelBtn) {
         adminPanelBtn.classList.toggle('visible', isAdmin && !inMainMenu);
     }
+    if (battleModeBtn) {
+        battleModeBtn.classList.toggle('visible', isAdmin && !inMainMenu);
+    }
     if (tokenInput) {
         tokenInput.classList.toggle('applied', isAdmin);
         tokenInput.readOnly = isAdmin;
@@ -916,8 +962,11 @@ function setAdminStatus(nextAdmin) {
         adminModState = { players: [], bannedIps: [] };
         closeModDialog();
         closeAdminPanel();
+        closeBattleMode();
+        battleModeState = { active: false, running: false, paused: false };
     }
     refreshAdminReviveButton();
+    refreshBattleModeStatus();
     lastLeaderboardSig = '';
 }
 
@@ -1061,6 +1110,7 @@ function openModDialog() {
     if (isSpectateDialogOpen) closeSpectateDialog();
     if (isShopOpen) closeShop();
     if (isAdminPanelOpen) closeAdminPanel();
+    if (isBattleModeOpen) closeBattleMode();
     if (isMapExpanded) setMapExpanded(false);
     isModDialogOpen = true;
     clearHeldInputs();
@@ -1355,7 +1405,7 @@ function createEntityPreviewUrl(opt) {
     g.imageSmoothingEnabled = false;
 
     if (opt.bodyType === 'dropship') {
-        drawDropshipSprite(g, 38, 38, 60, 60, opt.faction || 'rarebot', -Math.PI * 0.2, 0);
+        drawDropshipSprite(g, 38, 38, 60, 60, opt.faction || 'rarebot', 0, 0);
         return c.toDataURL();
     }
 
@@ -1837,6 +1887,7 @@ function openAdminPanel() {
     if (isSpectateDialogOpen) closeSpectateDialog();
     if (isShopOpen) closeShop();
     if (isModDialogOpen) closeModDialog();
+    if (isBattleModeOpen) closeBattleMode();
     if (isMapExpanded) setMapExpanded(false);
     isAdminPanelOpen = true;
     clearHeldInputs();
@@ -1861,6 +1912,435 @@ function closeAdminPanel() {
     syncCanvasCrosshairCursor();
 }
 
+const BATTLE_ENTITY_DEFAULTS = {
+    'goodbot': { tab: 'goodbots', faction: 'goodbot', hp: 1000, energy: 255, dr: 0 },
+    'goodbot-showdowner': { tab: 'goodbots', faction: 'goodbot', hp: 1000, energy: 255, dr: 0 },
+    'goodbot-tickler': { tab: 'goodbots', faction: 'goodbot', hp: 1000, energy: 255, dr: 0 },
+    'goodbot-dropslider': { tab: 'goodbots', faction: 'goodbot', hp: 1000, energy: 255, dr: 0 },
+    'goodbot-pistol': { tab: 'goodbots', faction: 'goodbot', hp: 1000, energy: 255, dr: 0 },
+    'goodbot-assault-laser': { tab: 'goodbots', faction: 'goodbot', hp: 1500, energy: 255, dr: 20 },
+    'goodbot-cannon': { tab: 'goodbots', faction: 'goodbot', hp: 1000, energy: 255, dr: 0 },
+    'goodbot-beamer': { tab: 'goodbots', faction: 'goodbot', hp: 1000, energy: 255, dr: 0 },
+    'goodbot-dropship': { tab: 'goodbots', faction: 'goodbot', hp: 8000, energy: 0, dr: 0 },
+    'prototype': { tab: 'rarebots', faction: 'rarebot', hp: 120, energy: 100, dr: 0 },
+    'rarebot': { tab: 'rarebots', faction: 'rarebot', hp: 255, energy: 50, dr: 0 },
+    'rarebot-pistol': { tab: 'rarebots', faction: 'rarebot', hp: 255, energy: 50, dr: 0 },
+    'rarebot2': { tab: 'rarebots', faction: 'rarebot', hp: 475, energy: 50, dr: 0 },
+    'rarebot3': { tab: 'rarebots', faction: 'rarebot', hp: 600, energy: 50, dr: 20 },
+    'rarebot4': { tab: 'rarebots', faction: 'rarebot', hp: 1200, energy: 50, dr: 20 },
+    'elite-rarebot': { tab: 'rarebots', faction: 'rarebot', hp: 2200, energy: 50, dr: 20 },
+    'elite2-rarebot': { tab: 'rarebots', faction: 'rarebot', hp: 2500, energy: 50, dr: 20 },
+    'rarebot-healer': { tab: 'rarebots', faction: 'rarebot', hp: 255, energy: 50, dr: 0 },
+    'rarebot-grenadier': { tab: 'rarebots', faction: 'rarebot', hp: 320, energy: 50, dr: 0 },
+    'rarebot-scout': { tab: 'rarebots', faction: 'rarebot', hp: 300, energy: 50, dr: 0 },
+    'rarebot-sacrifice': { tab: 'rarebots', faction: 'rarebot', hp: 100, energy: 50, dr: 0 },
+    'techbot': { tab: 'rarebots', faction: 'techbot', hp: 2500, energy: 255, dr: 30 },
+    'rarebot-dropship': { tab: 'bosses', faction: 'rarebot', hp: 8000, energy: 0, dr: 0 },
+    'omega-rarebot': { tab: 'bosses', faction: 'rarebot', hp: 8000, energy: 200, dr: 20 },
+    'mapbot': { tab: 'bosses', faction: 'mapbot', hp: 100000, energy: 500, dr: 50 },
+    'purgation': { tab: 'bosses', faction: 'rarebot', hp: 150000, energy: 750, dr: 60 }
+};
+
+function isBattleInputFocused() {
+    const el = document.activeElement;
+    if (!el || !battleModeDialog) return false;
+    return battleModeDialog.contains(el) && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA');
+}
+
+function getBattleEntityMeta(opt) {
+    if (!opt) return { tab: 'rarebots', faction: 'rarebot', hp: 255, energy: 50, dr: 0 };
+    return BATTLE_ENTITY_DEFAULTS[opt.id] || { tab: 'rarebots', faction: opt.faction || 'rarebot', hp: 255, energy: 50, dr: 0 };
+}
+
+function setBattleRotation(deg) {
+    const snapped = Math.round(deg / 45) * 45;
+    battleRotationDeg = ((snapped % 360) + 360) % 360;
+    if (battleRotDisplay) {
+        battleRotDisplay.textContent = `${battleRotationDeg}°`;
+    }
+    if (battlePreviewImg) {
+        battlePreviewImg.style.transform = `rotate(${battleRotationDeg}deg)`;
+    }
+}
+
+function showBattleHint(msg, isError = false) {
+    if (!battleModeHint) return;
+    if (battleModeErrorTimer) {
+        clearTimeout(battleModeErrorTimer);
+        battleModeErrorTimer = null;
+    }
+    battleModeHint.textContent = msg;
+    battleModeHint.classList.toggle('error', Boolean(isError));
+    if (isError) {
+        battleModeErrorTimer = setTimeout(() => {
+            battleModeErrorTimer = null;
+            if (battleModeHint) {
+                battleModeHint.textContent = 'Click map tile to place. Press R to rotate 45°. Right-click map to clear brush.';
+                battleModeHint.classList.remove('error');
+            }
+        }, 3200);
+    }
+}
+
+function getBattleCustomPayload() {
+    const rawHp = battleStatHealth ? Number(battleStatHealth.value) : NaN;
+    const rawSpeed = battleStatSpeed ? Number(battleStatSpeed.value) : NaN;
+    const rawSize = battleStatSize ? Number(battleStatSize.value) : NaN;
+    const rawDamage = battleStatDamage ? Number(battleStatDamage.value) : NaN;
+    const rawDr = battleStatDr ? Number(battleStatDr.value) : NaN;
+    const rawEnergy = battleStatEnergy ? Number(battleStatEnergy.value) : NaN;
+    const rawName = battleStatName ? battleStatName.value.trim().slice(0, 32) : '';
+    const faction = battleStatFaction ? battleStatFaction.value : 'rarebot';
+    const rawAmount = battleStatAmount ? Math.floor(Number(battleStatAmount.value)) : 1;
+    return {
+        faction,
+        count: Number.isFinite(rawAmount) && rawAmount >= 1 ? Math.min(25, rawAmount) : 1,
+        custom: {
+            name: rawName,
+            health: Number.isFinite(rawHp) && rawHp >= 1 ? Math.min(10000000, Math.round(rawHp)) : undefined,
+            speed: Number.isFinite(rawSpeed) && rawSpeed >= 0 ? Math.min(10, rawSpeed) : 1,
+            size: Number.isFinite(rawSize) && rawSize >= 0.25 ? Math.min(5, rawSize) : 1,
+            damage: Number.isFinite(rawDamage) && rawDamage >= 0 ? Math.min(50, rawDamage) : 1,
+            dr: Number.isFinite(rawDr) && rawDr >= 0 ? Math.min(100, rawDr) : undefined,
+            energy: Number.isFinite(rawEnergy) && rawEnergy >= 0 ? Math.min(1000000, Math.round(rawEnergy)) : undefined,
+            angle: Math.round(((battleRotationDeg * Math.PI) / 180) * 10000) / 10000
+        }
+    };
+}
+
+function populateBattleStatsForm(opt) {
+    if (!opt) {
+        if (battlePreviewImg) {
+            battlePreviewImg.classList.remove('visible');
+            battlePreviewImg.removeAttribute('src');
+            battlePreviewImg.style.transform = 'rotate(0deg)';
+        }
+        if (battlePreviewName) battlePreviewName.textContent = 'Select Entity';
+        if (battlePreviewKind) {
+            battlePreviewKind.textContent = '';
+            battlePreviewKind.style.display = 'none';
+        }
+        if (battlePreviewDesc) battlePreviewDesc.textContent = 'Pick a unit above, customize stats below, and click any map tile to place.';
+        if (battlePreviewBaseStats) battlePreviewBaseStats.textContent = '';
+        if (battleStatName) battleStatName.value = '';
+        if (battleStatFaction) battleStatFaction.value = 'rarebot';
+        if (battleStatHealth) battleStatHealth.value = '';
+        if (battleStatSpeed) battleStatSpeed.value = '1';
+        if (battleStatSize) battleStatSize.value = '1';
+        if (battleStatDamage) battleStatDamage.value = '1';
+        if (battleStatDr) battleStatDr.value = '';
+        if (battleStatEnergy) battleStatEnergy.value = '';
+        if (battleStatAmount) battleStatAmount.value = '1';
+        setBattleRotation(0);
+        return;
+    }
+    const meta = getBattleEntityMeta(opt);
+    if (battlePreviewImg) {
+        battlePreviewImg.src = createEntityPreviewUrl(opt);
+        battlePreviewImg.alt = opt.title;
+        battlePreviewImg.classList.add('visible');
+        battlePreviewImg.style.transform = `rotate(${battleRotationDeg}deg)`;
+    }
+    if (battlePreviewName) battlePreviewName.textContent = opt.title;
+    if (battlePreviewKind) {
+        battlePreviewKind.textContent = opt.kindLabel || 'UNIT';
+        battlePreviewKind.style.display = 'inline-block';
+    }
+    if (battlePreviewDesc) battlePreviewDesc.textContent = opt.description || '';
+    if (battlePreviewBaseStats) {
+        battlePreviewBaseStats.textContent = '';
+        if (Array.isArray(opt.stats)) {
+            for (let i = 0; i < opt.stats.length; i++) {
+                const chip = document.createElement('div');
+                chip.className = 'battle-base-chip';
+                const lbl = document.createElement('span');
+                lbl.textContent = opt.stats[i].label;
+                const val = document.createElement('strong');
+                val.textContent = opt.stats[i].value;
+                chip.appendChild(lbl);
+                chip.appendChild(val);
+                battlePreviewBaseStats.appendChild(chip);
+            }
+        }
+    }
+    if (battleStatName) battleStatName.value = opt.title;
+    if (battleStatFaction) battleStatFaction.value = meta.faction;
+    if (battleStatHealth) battleStatHealth.value = String(meta.hp);
+    if (battleStatSpeed) battleStatSpeed.value = '1';
+    if (battleStatSize) battleStatSize.value = '1';
+    if (battleStatDamage) battleStatDamage.value = '1';
+    if (battleStatDr) battleStatDr.value = String(meta.dr);
+    if (battleStatEnergy) battleStatEnergy.value = String(meta.energy);
+    if (battleStatAmount) battleStatAmount.value = '1';
+    setBattleRotation(battleRotationDeg);
+}
+
+function selectBattleEntity(opt) {
+    if (!opt) {
+        deselectBattleEntity();
+        return;
+    }
+    battleSelectedEntity = opt;
+    populateBattleStatsForm(opt);
+    if (battleModeGrid) {
+        const slots = battleModeGrid.querySelectorAll('.battle-entity-slot');
+        for (let i = 0; i < slots.length; i++) {
+            slots[i].classList.toggle('selected', slots[i].dataset.battleEntity === opt.id);
+        }
+    }
+    syncCanvasCrosshairCursor();
+}
+
+function deselectBattleEntity() {
+    battleSelectedEntity = null;
+    battleHoveredTile = null;
+    populateBattleStatsForm(null);
+    if (battleModeGrid) {
+        const slots = battleModeGrid.querySelectorAll('.battle-entity-slot');
+        for (let i = 0; i < slots.length; i++) {
+            slots[i].classList.remove('selected');
+        }
+    }
+    syncCanvasCrosshairCursor();
+}
+
+function refreshBattleModeIcons() {
+    if (battleModeGrid) {
+        const slots = battleModeGrid.querySelectorAll('.battle-entity-slot');
+        for (let i = 0; i < slots.length; i++) {
+            const img = slots[i].querySelector('img');
+            const id = slots[i].dataset.battleEntity;
+            const opt = ADMIN_SPAWN_OPTIONS.find(o => o.id === id);
+            if (opt && img) {
+                img.src = createEntityPreviewUrl(opt);
+            }
+        }
+    }
+    if (battleSelectedEntity && battlePreviewImg) {
+        battlePreviewImg.src = createEntityPreviewUrl(battleSelectedEntity);
+        battlePreviewImg.classList.add('visible');
+        battlePreviewImg.style.transform = `rotate(${battleRotationDeg}deg)`;
+    }
+}
+
+function renderBattleModeGrid() {
+    if (!battleModeGrid) return;
+    battleModeGrid.textContent = '';
+    const tabItems = [];
+    for (let i = 0; i < ADMIN_SPAWN_OPTIONS.length; i++) {
+        const opt = ADMIN_SPAWN_OPTIONS[i];
+        const meta = getBattleEntityMeta(opt);
+        if (meta.tab === battleModeTab) {
+            tabItems.push(opt);
+        }
+    }
+    for (let i = 0; i < tabItems.length; i++) {
+        const opt = tabItems[i];
+        const slot = document.createElement('button');
+        slot.type = 'button';
+        slot.className = 'battle-entity-slot';
+        if (battleSelectedEntity && battleSelectedEntity.id === opt.id) {
+            slot.classList.add('selected');
+        }
+        slot.dataset.battleEntity = opt.id;
+        slot.setAttribute('aria-label', opt.title);
+
+        const img = document.createElement('img');
+        img.src = createEntityPreviewUrl(opt);
+        img.alt = opt.title;
+        img.draggable = false;
+        slot.appendChild(img);
+
+        const tipDef = {
+            title: opt.title,
+            kind: opt.kindLabel === 'ALLY' ? 'ability' : 'unit',
+            customTypeLabel: opt.kindLabel,
+            description: opt.description,
+            cost: 0,
+            stats: opt.stats
+        };
+
+        slot.addEventListener('pointerenter', () => {
+            showShopTooltip(tipDef, slot, false, false);
+        });
+        slot.addEventListener('pointerleave', () => {
+            hideShopTooltip();
+        });
+        slot.addEventListener('focus', () => {
+            showShopTooltip(tipDef, slot, false, false);
+        });
+        slot.addEventListener('blur', () => {
+            hideShopTooltip();
+        });
+        slot.addEventListener('click', () => {
+            selectBattleEntity(opt);
+        });
+        battleModeGrid.appendChild(slot);
+    }
+}
+
+function setBattleModeTab(nextTab) {
+    battleModeTab = (nextTab === 'rarebots' || nextTab === 'bosses') ? nextTab : 'goodbots';
+    for (let i = 0; i < battleModeTabButtons.length; i++) {
+        const btn = battleModeTabButtons[i];
+        const isActive = btn.dataset.battleTab === battleModeTab;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    }
+    hideShopTooltip();
+    renderBattleModeGrid();
+}
+
+function refreshBattleModeStatus() {
+    const phase = lastGameStateData ? lastGameStateData.phase : 'waiting';
+    const isWaiting = phase === 'waiting';
+    if (battleModeStatusBadge) {
+        battleModeStatusBadge.classList.remove('ready', 'running', 'paused', 'locked');
+        if (!isWaiting) {
+            battleModeStatusBadge.textContent = 'Waiting Required';
+            battleModeStatusBadge.classList.add('locked');
+        } else if (battleModeState.running && battleModeState.paused) {
+            battleModeStatusBadge.textContent = 'Paused';
+            battleModeStatusBadge.classList.add('paused');
+        } else if (battleModeState.running) {
+            battleModeStatusBadge.textContent = 'Running';
+            battleModeStatusBadge.classList.add('running');
+        } else {
+            battleModeStatusBadge.textContent = 'Waiting Ready';
+            battleModeStatusBadge.classList.add('ready');
+        }
+    }
+    if (battleStartBtn) {
+        battleStartBtn.disabled = !isWaiting || Boolean(battleModeState.running);
+        battleStartBtn.classList.toggle('active', Boolean(battleModeState.running));
+    }
+    if (battlePauseBtn) {
+        battlePauseBtn.disabled = !battleModeState.running || Boolean(battleModeState.paused);
+    }
+    if (battleUnpauseBtn) {
+        battleUnpauseBtn.disabled = !battleModeState.running || !battleModeState.paused;
+    }
+    if (battleClearBtn) {
+        battleClearBtn.disabled = !isAdmin;
+    }
+}
+
+function updateBattleHoveredTile(clientX, clientY) {
+    if (!isBattleModeOpen || !battleSelectedEntity || inMainMenu || myId === null) {
+        battleHoveredTile = null;
+        return;
+    }
+    if (WORLD.CAMERA.x === null || WORLD.CAMERA.y === null || !(WORLD.SYSTEM.viewScale > 0)) {
+        battleHoveredTile = null;
+        return;
+    }
+    const tileSize = WORLD.MAP.tileSize || 64;
+    const cols = WORLD.MAP.columns || 32;
+    const rows = WORLD.MAP.rows || 32;
+    const worldX = WORLD.CAMERA.x + (clientX / WORLD.SYSTEM.viewScale);
+    const worldY = WORLD.CAMERA.y + (clientY / WORLD.SYSTEM.viewScale);
+    const col = Math.max(0, Math.min(cols - 1, Math.floor(worldX / tileSize)));
+    const row = Math.max(0, Math.min(rows - 1, Math.floor(worldY / tileSize)));
+    battleHoveredTile = {
+        col,
+        row,
+        worldX: (col + 0.5) * tileSize,
+        worldY: (row + 0.5) * tileSize
+    };
+}
+
+function openBattleMode() {
+    if (!battleModeOverlay || inMainMenu || !isAdmin) return;
+    if (isSettingsOpen) closeSettings();
+    if (isWaveLeaderboardOpen) closeWaveLeaderboard();
+    if (isLeaveDialogOpen) closeLeaveDialog();
+    if (isSpectateDialogOpen) closeSpectateDialog();
+    if (isShopOpen) closeShop();
+    if (isModDialogOpen) closeModDialog();
+    if (isAdminPanelOpen) closeAdminPanel();
+    if (isMapExpanded) setMapExpanded(false);
+    isBattleModeOpen = true;
+    clearHeldInputs();
+    if (document.activeElement === chatInput) {
+        closeChat();
+    }
+    hideShopTooltip();
+    setBattleModeTab(battleModeTab);
+    if (battleSelectedEntity) {
+        populateBattleStatsForm(battleSelectedEntity);
+    } else {
+        populateBattleStatsForm(null);
+    }
+    refreshBattleModeStatus();
+    battleModeOverlay.classList.add('open');
+    battleModeOverlay.setAttribute('aria-hidden', 'false');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'battle_mode_open' }));
+    }
+    syncCanvasCrosshairCursor();
+}
+
+function closeBattleMode() {
+    if (!battleModeOverlay) return;
+    const wasOpen = isBattleModeOpen;
+    isBattleModeOpen = false;
+    battleHoveredTile = null;
+    hideShopTooltip();
+    if (isBattleInputFocused() && document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+    }
+    battleModeOverlay.classList.remove('open');
+    battleModeOverlay.setAttribute('aria-hidden', 'true');
+    if (wasOpen && ws && ws.readyState === WebSocket.OPEN && isAdmin) {
+        ws.send(JSON.stringify({ type: 'battle_mode_close' }));
+    }
+    syncCanvasCrosshairCursor();
+}
+
+function drawBattleTilePreview(camX, camY, nowMs) {
+    if (!isBattleModeOpen || !battleSelectedEntity || !battleHoveredTile) return;
+    const tileSize = WORLD.MAP.tileSize || 64;
+    const tx = battleHoveredTile.col * tileSize - camX;
+    const ty = battleHoveredTile.row * tileSize - camY;
+    const cx = battleHoveredTile.worldX - camX;
+    const cy = battleHoveredTile.worldY - camY;
+    const payload = getBattleCustomPayload();
+    const faction = payload.faction || 'rarebot';
+    const scale = Math.min(5, Math.max(0.25, Number(payload.custom.size) || 1));
+    const opt = battleSelectedEntity;
+    const isDropship = opt.bodyType === 'dropship';
+    const w = isDropship ? 224 : 48;
+    const h = isDropship ? 224 : 48;
+    const spriteKind = isDropship
+        ? (faction === 'goodbot' ? 'dropship-goodbot' : 'dropship-rarebot')
+        : (opt.bodyType === 'goodbot' ? null : opt.bodyType);
+    const weapon = isDropship ? 'none' : (opt.weapon || 'hands');
+    const armor = opt.armor || (opt.bodyType === 'goodbot' && opt.weapon === 'goodbot-assault-laser' ? 'goodbot-armor' : null);
+    const previewLabel = payload.custom.name || opt.title;
+    const previewAngle = (battleRotationDeg * Math.PI) / 180;
+    const tileColor = faction === 'goodbot'
+        ? '#00e600'
+        : (faction === 'mapbot'
+            ? '#a824ff'
+            : (faction === 'techbot'
+                ? '#2d9cff'
+                : (faction === 'factionless' ? '#ffffff' : '#ff2a2a')));
+
+    ctx.save();
+    ctx.fillStyle = tileColor;
+    ctx.globalAlpha = 0.16;
+    ctx.fillRect(tx, ty, tileSize, tileSize);
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = tileColor;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(tx + 1.25, ty + 1.25, tileSize - 2.5, tileSize - 2.5);
+    drawEntity(cx, cy, w, h, previewAngle, scale, null, faction, opt.weapon !== 'none' && !isDropship, 0, null, spriteKind, weapon, null, nowMs, armor);
+    if (previewLabel) {
+        drawEntityLabel(cx, cy, h * scale, previewLabel, faction);
+    }
+    ctx.restore();
+}
+
 function openSettings() {
     if (!settingsOverlay) return;
     if (isWaveLeaderboardOpen) closeWaveLeaderboard();
@@ -1869,6 +2349,7 @@ function openSettings() {
     if (isShopOpen) closeShop();
     if (isModDialogOpen) closeModDialog();
     if (isAdminPanelOpen) closeAdminPanel();
+    if (isBattleModeOpen) closeBattleMode();
     if (isMapExpanded) setMapExpanded(false);
     isSettingsOpen = true;
     clearHeldInputs();
@@ -1894,6 +2375,7 @@ function openLeaveDialog() {
     if (isShopOpen) closeShop();
     if (isModDialogOpen) closeModDialog();
     if (isAdminPanelOpen) closeAdminPanel();
+    if (isBattleModeOpen) closeBattleMode();
     if (isMapExpanded) setMapExpanded(false);
     isLeaveDialogOpen = true;
     clearHeldInputs();
@@ -1919,6 +2401,7 @@ function openSpectateDialog() {
     if (isShopOpen) closeShop();
     if (isModDialogOpen) closeModDialog();
     if (isAdminPanelOpen) closeAdminPanel();
+    if (isBattleModeOpen) closeBattleMode();
     if (isMapExpanded) setMapExpanded(false);
     isSpectateDialogOpen = true;
     clearHeldInputs();
@@ -2314,7 +2797,8 @@ function getMyEquippedWeapon() {
 function isRangedCrosshairActive() {
     if (inMainMenu || myId === null) return false;
     if (isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return false;
-    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput) || (adminSpawnCountInput && document.activeElement === adminSpawnCountInput)) return false;
+    if (isBattleModeOpen && battleSelectedEntity) return false;
+    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput) || (adminSpawnCountInput && document.activeElement === adminSpawnCountInput) || isBattleInputFocused()) return false;
     if (document.body.classList.contains('touch-mode')) return false;
     const wpn = getMyEquippedWeapon();
     return wpn === 'goodbot-pistol' || wpn === 'goodbot-assault-laser' || wpn === 'goodbot-cannon' || wpn === 'goodbot-beamer' || wpn === 'goodbot-minigun';
@@ -2811,6 +3295,7 @@ function openShop() {
     if (isSpectateDialogOpen) closeSpectateDialog();
     if (isModDialogOpen) closeModDialog();
     if (isAdminPanelOpen) closeAdminPanel();
+    if (isBattleModeOpen) closeBattleMode();
     if (isMapExpanded) setMapExpanded(false);
     isShopOpen = true;
     clearHeldInputs();
@@ -2959,6 +3444,7 @@ function setMapExpanded(expanded) {
         if (isShopOpen) closeShop();
         if (isModDialogOpen) closeModDialog();
         if (isAdminPanelOpen) closeAdminPanel();
+        if (isBattleModeOpen) closeBattleMode();
         if (document.activeElement === chatInput) {
             closeChat();
         }
@@ -4111,6 +4597,7 @@ function loadAssets() {
             scaledSpriteCache.clear();
             refreshAdminSpawnIcons();
             refreshShopUnitIcons();
+            refreshBattleModeIcons();
         }, 0);
     };
     goodbotImg.onload = refreshIcons;
@@ -4132,6 +4619,8 @@ function loadAssets() {
     goodbotArmorImg.onload = refreshIcons;
     rarebotArmorImg.onload = refreshIcons;
     rarebotHealerGunImg.onload = refreshIcons;
+    goodbotGrenadeImg.onload = refreshIcons;
+    rarebotGrenadeImg.onload = refreshIcons;
     rarebotDropshipImg.onload = refreshIcons;
     goodbotDropshipImg.onload = refreshIcons;
     rarebotDropshipRotorImg.onload = refreshIcons;
@@ -4373,6 +4862,7 @@ function applyGameStateUI(state) {
     }
 
     lastGameStateData = state;
+    refreshBattleModeStatus();
     const phase = state.phase || 'waiting';
     if (phase === 'waiting') {
         if (gameStateTitle) gameStateTitle.textContent = 'Waiting to start...';
@@ -8773,7 +9263,7 @@ function render() {
             const eRX = eWorldCX - camX;
             const eRY = eWorldCY - camY;
             if (eRX < -cullPad || eRX > camW + cullPad || eRY < -cullPad || eRY > camH + cullPad) continue;
-            const es = Math.min(2, Math.max(0.3, e.scale || 1));
+            const es = Math.min(5, Math.max(0.25, e.scale || 1));
             const key = `enemy:${id}`;
             const eInTree = isWorldPointInTree(eWorldCX, eWorldCY);
             let showBars = false;
@@ -8816,7 +9306,7 @@ function render() {
             const aRX = aWorldCX - camX;
             const aRY = aWorldCY - camY;
             if (aRX < -cullPad || aRX > camW + cullPad || aRY < -cullPad || aRY > camH + cullPad) continue;
-            const as = Math.min(2, Math.max(0.3, a.scale || 1));
+            const as = Math.min(5, Math.max(0.25, a.scale || 1));
             const key = `ally:${id}`;
             const aInTree = isWorldPointInTree(aWorldCX, aWorldCY);
             let showBars = false;
@@ -8855,7 +9345,7 @@ function render() {
             const pRX = pWorldCX - camX;
             const pRY = pWorldCY - camY;
             if (pRX < -cullPad || pRX > camW + cullPad || pRY < -cullPad || pRY > camH + cullPad) continue;
-            const ps = Math.min(2, Math.max(0.3, p.scale || 1));
+            const ps = Math.min(5, Math.max(0.25, p.scale || 1));
             const key = `player:${id}`;
             const pInTree = isWorldPointInTree(pWorldCX, pWorldCY);
             let showBars = false;
@@ -8907,7 +9397,7 @@ function render() {
             const eRX = eWorldCX - camX;
             const eRY = eWorldCY - camY;
             if (eRX < -cullPad || eRX > camW + cullPad || eRY < -cullPad || eRY > camH + cullPad) continue;
-            const es = Math.min(2, Math.max(0.3, e.scale || 1));
+            const es = Math.min(5, Math.max(0.25, e.scale || 1));
             const key = `enemy:${id}`;
             const eInTree = isWorldPointInTree(eWorldCX, eWorldCY);
             const showBars = !eInTree;
@@ -8996,7 +9486,7 @@ function render() {
             const pRX = (p.renderX ?? p.x) - camX + pw / 2;
             const pRY = (p.renderY ?? p.y) - camY + ph / 2;
             if (pRX < -cullPad || pRX > camW + cullPad || pRY < -cullPad || pRY > camH + cullPad) continue;
-            const ps = Math.min(2, Math.max(0.3, p.scale || 1));
+            const ps = Math.min(5, Math.max(0.25, p.scale || 1));
             const key = `player:${id}`;
             drawEntity(pRX, pRY, pw, ph, p.renderAngle ?? 0, ps, formatDisplayName(p.name, Boolean(p.isAdmin)), 'spectator', false, 0, null, null, 'hands', key, nowMs);
         }
@@ -9016,7 +9506,7 @@ function render() {
             const eRX = (e.renderX ?? e.x) + ew / 2 - camX;
             const eRY = (e.renderY ?? e.y) + eh / 2 - camY;
             if (eRX < -cullPad || eRX > camW + cullPad || eRY < -cullPad || eRY > camH + cullPad) continue;
-            const es = Math.min(2, Math.max(0.3, e.scale || 1));
+            const es = Math.min(5, Math.max(0.25, e.scale || 1));
             const key = `enemy:${id}`;
             drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, e.name || 'Rarebot Dropship', e.faction || 'rarebot', false, 0, null, 'dropship-rarebot', 'none', key, nowMs);
         }
@@ -9029,10 +9519,12 @@ function render() {
             const aRX = (a.renderX ?? a.x) + aw / 2 - camX;
             const aRY = (a.renderY ?? a.y) + ah / 2 - camY;
             if (aRX < -cullPad || aRX > camW + cullPad || aRY < -cullPad || aRY > camH + cullPad) continue;
-            const as = Math.min(2, Math.max(0.3, a.scale || 1));
+            const as = Math.min(5, Math.max(0.25, a.scale || 1));
             const key = `ally:${id}`;
             drawEntity(aRX, aRY, aw, ah, a.renderAngle ?? 0, as, a.name || 'Goodbot Dropship', a.faction || 'goodbot', false, 0, null, 'dropship-goodbot', 'none', key, nowMs);
         }
+
+        drawBattleTilePreview(camX, camY, nowMs);
 
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
@@ -9047,7 +9539,7 @@ function render() {
             const eRX = eWorldCX - camX;
             const eRY = eWorldCY - camY;
             if (eRX < -cullPad || eRX > camW + cullPad || eRY < -cullPad || eRY > camH + cullPad) continue;
-            const es = Math.min(2, Math.max(0.3, e.scale || 1));
+            const es = Math.min(5, Math.max(0.25, e.scale || 1));
             const jh = Math.max(0, Math.min(1.6, e.renderJumpHeight ?? e.jumpHeight ?? 0));
             const airScale = es * (1 + jh * 0.36);
             const airY = eRY - jh * 26;
@@ -9383,7 +9875,7 @@ function render() {
                 const e = serverEnemies[id];
                 const ew = e.width || 48;
                 const eh = e.height || 48;
-                const es = Math.min(2, Math.max(0.3, e.scale || 1));
+                const es = Math.min(5, Math.max(0.25, e.scale || 1));
                 const er = (ew * es) * 0.5;
                 const ecx = (e.renderX ?? e.x) + ew * 0.5 - camX;
                 const ecy = (e.renderY ?? e.y) + eh * 0.5 - camY;
@@ -9397,7 +9889,7 @@ function render() {
                 const a = serverAllies[id];
                 const aw = a.width || 48;
                 const ah = a.height || 48;
-                const as = Math.min(2, Math.max(0.3, a.scale || 1));
+                const as = Math.min(5, Math.max(0.25, a.scale || 1));
                 const ar = (aw * as) * 0.5;
                 const acx = (a.renderX ?? a.x) + aw * 0.5 - camX;
                 const acy = (a.renderY ?? a.y) + ah * 0.5 - camY;
@@ -9412,7 +9904,7 @@ function render() {
                 if ((p.faction || 'goodbot') === 'spectator') continue;
                 const pw = p.width || 48;
                 const ph = p.height || 48;
-                const ps = Math.min(2, Math.max(0.3, p.scale || 1));
+                const ps = Math.min(5, Math.max(0.25, p.scale || 1));
                 const pr = (pw * ps) * 0.5;
                 const pcx = (p.renderX ?? p.x) + pw * 0.5 - camX;
                 const pcy = (p.renderY ?? p.y) + ph * 0.5 - camY;
@@ -9504,7 +9996,7 @@ function render() {
             if (!p.chats || p.chats.length === 0) continue;
             const pRX = (p.renderX ?? p.x) - camX + p.width / 2;
             const pRY = (p.renderY ?? p.y) - camY + p.height / 2;
-            const ps = Math.min(2, Math.max(0.3, p.scale || 1));
+            const ps = Math.min(5, Math.max(0.25, p.scale || 1));
             drawChatBubbles(p.chats, pRX, pRY - (p.height * ps) / 2 - 28);
         }
 
@@ -9911,9 +10403,17 @@ async function connectToServer() {
                 setWaveLeaderboardEntries(data.waveLeaderboard);
             }
             updateLeaderboard([{ name: myName, scraps: ME.scraps, faction: ME.faction, isAdmin }]);
+            if (data.battleMode && typeof data.battleMode === 'object') {
+                battleModeState = {
+                    active: Boolean(data.battleMode.active),
+                    running: Boolean(data.battleMode.running),
+                    paused: Boolean(data.battleMode.paused)
+                };
+            }
             if (data.gameState) {
                 applyGameStateUI(data.gameState);
             }
+            refreshBattleModeStatus();
             selectSlot(activeSlot, false);
             if (chatLog) {
                 chatLog.textContent = '';
@@ -9978,6 +10478,21 @@ async function connectToServer() {
                 ME.vx = 0;
                 ME.vy = 0;
             }
+            return;
+        }
+
+        if (data.type === 'battle_mode_state') {
+            battleModeState = {
+                active: Boolean(data.active),
+                running: Boolean(data.running),
+                paused: Boolean(data.paused)
+            };
+            refreshBattleModeStatus();
+            return;
+        }
+
+        if (data.type === 'battle_mode_error') {
+            showBattleHint(typeof data.message === 'string' && data.message ? data.message : 'Battle Mode action unavailable.', true);
             return;
         }
 
@@ -11758,6 +12273,20 @@ window.addEventListener('keydown', e => {
         }
         return;
     }
+    if (isBattleInputFocused()) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                document.activeElement.blur();
+            }
+        }
+        return;
+    }
+    if (isBattleModeOpen && e.key === 'Escape') {
+        e.preventDefault();
+        closeBattleMode();
+        return;
+    }
     if (isShopOpen) {
         if (e.key === 'Escape' || e.key.toLowerCase() === 'b') {
             e.preventDefault();
@@ -11807,7 +12336,7 @@ window.addEventListener('keydown', e => {
         closeChat();
         return;
     }
-    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT')) return;
     if (e.code === 'Space' || e.key === ' ') {
         if (!inMainMenu && myId !== null) {
             e.preventDefault();
@@ -11843,6 +12372,10 @@ window.addEventListener('keydown', e => {
     }
     if (e.key.toLowerCase() === 'r' && !inMainMenu && myId !== null) {
         e.preventDefault();
+        if (isBattleModeOpen && battleSelectedEntity) {
+            setBattleRotation(battleRotationDeg + (e.shiftKey ? -45 : 45));
+            return;
+        }
         triggerParry();
         return;
     }
@@ -11878,6 +12411,11 @@ window.addEventListener('mousemove', e => {
     hasMouseMoved = true;
     WORLD.INPUTS.mouseX = e.clientX;
     WORLD.INPUTS.mouseY = e.clientY;
+    if (isBattleModeOpen && battleSelectedEntity && e.target === canvas) {
+        updateBattleHoveredTile(e.clientX, e.clientY);
+    } else if (battleHoveredTile) {
+        battleHoveredTile = null;
+    }
 });
 
 window.addEventListener('blur', () => {
@@ -11896,6 +12434,7 @@ window.addEventListener('blur', () => {
 function triggerAttack(isHoldRepeat = false) {
     ensureAudioContext();
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
+    if ((isBattleModeOpen && battleSelectedEntity) || isBattleInputFocused()) return;
     if (ME.faction === 'spectator') return;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
@@ -11978,6 +12517,7 @@ function triggerAttack(isHoldRepeat = false) {
 function triggerAbility(useAimAngleOnly = false) {
     ensureAudioContext();
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
+    if ((isBattleModeOpen && battleSelectedEntity) || isBattleInputFocused()) return;
     if (ME.faction !== 'goodbot') return;
     if (myAbility !== 'goodbot-grenade') return;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -12016,6 +12556,7 @@ function triggerAbility(useAimAngleOnly = false) {
 function triggerParry() {
     ensureAudioContext();
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
+    if (isBattleInputFocused()) return;
     if (ME.faction === 'spectator') return;
     if (getMyEquippedWeapon() !== 'hands') return;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -12040,6 +12581,7 @@ function triggerParry() {
 function triggerDash() {
     ensureAudioContext();
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
+    if (isBattleInputFocused()) return;
     if (ME.faction === 'spectator') return;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
@@ -12089,6 +12631,7 @@ function triggerDash() {
 function triggerShove() {
     ensureAudioContext();
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
+    if (isBattleInputFocused()) return;
     if (ME.faction !== 'goodbot') return;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
@@ -12122,8 +12665,34 @@ window.addEventListener('mousedown', (e) => {
     }
     ensureAudioContext();
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
-    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput) || (adminSpawnCountInput && document.activeElement === adminSpawnCountInput)) return;
+    if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput) || (adminSpawnCountInput && document.activeElement === adminSpawnCountInput) || isBattleInputFocused()) return;
     if (e.target !== canvas) return;
+    if (isBattleModeOpen && battleSelectedEntity) {
+        if (e.button === 2) {
+            deselectBattleEntity();
+            return;
+        }
+        if (e.button === 0) {
+            if (!lastGameStateData || lastGameStateData.phase !== 'waiting') {
+                showBattleHint('Battle Mode placement & start are only available before intermission (Waiting phase).', true);
+                return;
+            }
+            updateBattleHoveredTile(e.clientX, e.clientY);
+            if (battleHoveredTile && ws && ws.readyState === WebSocket.OPEN && isAdmin) {
+                const payload = getBattleCustomPayload();
+                ws.send(JSON.stringify({
+                    type: 'battle_mode_spawn',
+                    entityType: battleSelectedEntity.id,
+                    faction: payload.faction,
+                    x: battleHoveredTile.worldX,
+                    y: battleHoveredTile.worldY,
+                    count: payload.count,
+                    custom: payload.custom
+                }));
+            }
+            return;
+        }
+    }
     if (e.button === 2) {
         triggerAbility(false);
         return;
@@ -12391,6 +12960,126 @@ window.addEventListener('DOMContentLoaded', () => {
     renderAdminSpawnGrid();
     renderAdminItemsGrid();
     refreshAdminReviveButton();
+
+    if (battleModeBtn) {
+        battleModeBtn.addEventListener('click', () => {
+            if (isBattleModeOpen) closeBattleMode();
+            else openBattleMode();
+        });
+    }
+
+    if (adminBattleModeBtn) {
+        adminBattleModeBtn.addEventListener('click', () => {
+            closeAdminPanel();
+            openBattleMode();
+        });
+    }
+
+    if (battleModeCloseBtn) {
+        battleModeCloseBtn.addEventListener('click', () => {
+            closeBattleMode();
+        });
+    }
+
+    for (let i = 0; i < battleModeTabButtons.length; i++) {
+        const btn = battleModeTabButtons[i];
+        btn.addEventListener('click', () => {
+            setBattleModeTab(btn.dataset.battleTab);
+        });
+    }
+
+    if (battleStartBtn) {
+        battleStartBtn.addEventListener('click', () => {
+            if (!lastGameStateData || lastGameStateData.phase !== 'waiting') {
+                showBattleHint('Battle Mode can only be started before intermission (Waiting phase).', true);
+                return;
+            }
+            if (ws && ws.readyState === WebSocket.OPEN && isAdmin) {
+                ws.send(JSON.stringify({ type: 'battle_mode_start' }));
+            }
+        });
+    }
+
+    if (battlePauseBtn) {
+        battlePauseBtn.addEventListener('click', () => {
+            if (ws && ws.readyState === WebSocket.OPEN && isAdmin) {
+                ws.send(JSON.stringify({ type: 'battle_mode_pause' }));
+            }
+        });
+    }
+
+    if (battleUnpauseBtn) {
+        battleUnpauseBtn.addEventListener('click', () => {
+            if (ws && ws.readyState === WebSocket.OPEN && isAdmin) {
+                ws.send(JSON.stringify({ type: 'battle_mode_unpause' }));
+            }
+        });
+    }
+
+    if (battleClearBtn) {
+        battleClearBtn.addEventListener('click', () => {
+            if (ws && ws.readyState === WebSocket.OPEN && isAdmin) {
+                ws.send(JSON.stringify({ type: 'battle_mode_clear' }));
+            }
+        });
+    }
+
+    if (battleRotDecBtn) {
+        battleRotDecBtn.addEventListener('click', () => {
+            setBattleRotation(battleRotationDeg - 45);
+        });
+    }
+
+    if (battleRotIncBtn) {
+        battleRotIncBtn.addEventListener('click', () => {
+            setBattleRotation(battleRotationDeg + 45);
+        });
+    }
+
+    if (battleResetStatsBtn) {
+        battleResetStatsBtn.addEventListener('click', () => {
+            setBattleRotation(0);
+            if (battleSelectedEntity) {
+                populateBattleStatsForm(battleSelectedEntity);
+            } else {
+                populateBattleStatsForm(null);
+            }
+        });
+    }
+
+    if (battleDeselectBtn) {
+        battleDeselectBtn.addEventListener('click', () => {
+            deselectBattleEntity();
+        });
+    }
+
+    const battleFormInputs = [battleStatName, battleStatFaction, battleStatHealth, battleStatSpeed, battleStatSize, battleStatDamage, battleStatDr, battleStatEnergy, battleStatAmount];
+    for (let i = 0; i < battleFormInputs.length; i++) {
+        const el = battleFormInputs[i];
+        if (!el) continue;
+        el.addEventListener('focus', () => {
+            clearHeldInputs();
+        });
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') {
+                e.stopPropagation();
+            }
+        });
+    }
+
+    if (battleModeDialog) {
+        battleModeDialog.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+        });
+        battleModeDialog.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+        });
+    }
+
+    renderBattleModeGrid();
+    populateBattleStatsForm(null);
+    refreshBattleModeStatus();
 
     if (adminSpawnFactionMenu) {
         if (!document.getElementById('factionless-style')) {
