@@ -3,7 +3,7 @@ const CLOUDFLARED_WSS_URL = 'https://goodbot.bonto.page';
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d', { alpha: false });
+let ctx = canvas.getContext('2d', { alpha: false });
 
 const uiScaleLayer = document.getElementById('ui-scale-layer');
 const mainMenu = document.getElementById('main-menu');
@@ -324,13 +324,38 @@ let camShakeTrauma = 0;
 let camShakeOffsetX = 0;
 let camShakeOffsetY = 0;
 
+function getAudioListenerPos() {
+    if (battleControlState && battleControlState.active && battleControlState.targetId !== null) {
+        const ent = battleControlState.targetKind === 'ally'
+            ? serverAllies[battleControlState.targetId]
+            : serverEnemies[battleControlState.targetId];
+        if (ent) {
+            const ew = ent.width || 48;
+            const eh = ent.height || 48;
+            return {
+                x: (ent.renderX ?? ent.x) + ew * 0.5,
+                y: (ent.renderY ?? ent.y) + eh * 0.5
+            };
+        }
+    }
+    if (myId !== null) {
+        return {
+            x: ME.x + ME.width * 0.5,
+            y: ME.y + ME.height * 0.5
+        };
+    }
+    return {
+        x: (WORLD.CAMERA.x || 0) + WORLD.CAMERA.width * 0.5,
+        y: (WORLD.CAMERA.y || 0) + WORLD.CAMERA.height * 0.5
+    };
+}
+
 function addCameraShake(amount, wx, wy) {
     if (!SETTINGS.cameraShake) return;
     let distMult = 1;
     if (typeof wx === 'number' && typeof wy === 'number') {
-        const lx = myId !== null ? (ME.x + ME.width / 2) : ((WORLD.CAMERA.x || 0) + WORLD.CAMERA.width / 2);
-        const ly = myId !== null ? (ME.y + ME.height / 2) : ((WORLD.CAMERA.y || 0) + WORLD.CAMERA.height / 2);
-        const dist = Math.hypot(wx - lx, wy - ly);
+        const lp = getAudioListenerPos();
+        const dist = Math.hypot(wx - lp.x, wy - lp.y);
         if (dist > 1100) return;
         distMult = Math.max(0, 1 - Math.max(0, dist - 140) / 960);
     }
@@ -366,6 +391,36 @@ let battleHoveredTile = null;
 let battleRotationDeg = 0;
 let battleModeState = { active: false, running: false, paused: false };
 let battleModeErrorTimer = null;
+let battleControlState = {
+    active: false,
+    targetKind: null,
+    targetId: null,
+    entityKind: null,
+    name: '',
+    unitType: '',
+    faction: 'rarebot',
+    weapon: 'hands',
+    health: 0,
+    maxHealth: 1,
+    energy: 0,
+    maxEnergy: 1,
+    abilities: [],
+    receivedAt: 0
+};
+let hoveredControllable = null;
+let isMouseOverCanvas = false;
+let lastBattleControlActionAt = 0;
+let lastControlBarSignature = '';
+let lastControlBannerSignature = '';
+let hoverSpriteCanvas = null;
+let hoverSpriteCtx = null;
+let hoverMaskCanvas = null;
+let hoverMaskCtx = null;
+const inventoryLayerEl = document.getElementById('inventory-layer');
+const battleControlBannerEl = document.getElementById('battle-control-banner');
+const battleControlNameEl = document.getElementById('battle-control-name');
+const battleControlExitBtn = document.getElementById('battle-control-exit-btn');
+const battleControlBarEl = document.getElementById('battle-control-bar');
 let adminSpawnFactionTarget = null;
 let isChatMinimized = false;
 let isMinimapMinimized = false;
@@ -647,6 +702,7 @@ function returnToMainMenu() {
     closeAdminPanel();
     closeBattleMode();
     battleModeState = { active: false, running: false, paused: false };
+    resetBattleControlState();
     setMapExpanded(false);
     currentWaveNumber = 0;
     applyGameStateUI({
@@ -964,6 +1020,7 @@ function setAdminStatus(nextAdmin) {
         closeAdminPanel();
         closeBattleMode();
         battleModeState = { active: false, running: false, paused: false };
+        resetBattleControlState();
     }
     refreshAdminReviveButton();
     refreshBattleModeStatus();
@@ -2294,7 +2351,367 @@ function closeBattleMode() {
     if (wasOpen && ws && ws.readyState === WebSocket.OPEN && isAdmin) {
         ws.send(JSON.stringify({ type: 'battle_mode_close' }));
     }
+    hoveredControllable = null;
+    if (canvas) canvas.style.cursor = '';
     syncCanvasCrosshairCursor();
+}
+
+function resetBattleControlState() {
+    battleControlState = {
+        active: false,
+        targetKind: null,
+        targetId: null,
+        entityKind: null,
+        name: '',
+        unitType: '',
+        faction: 'rarebot',
+        weapon: 'hands',
+        health: 0,
+        maxHealth: 1,
+        energy: 0,
+        maxEnergy: 1,
+        abilities: [],
+        receivedAt: 0
+    };
+    lastControlBarSignature = '';
+    lastControlBannerSignature = '';
+    updateBattleControlUI(performance.now());
+    updateStatsUI();
+}
+
+function getControlledClientEntity() {
+    if (!battleControlState.active || battleControlState.targetId === null) return null;
+    if (battleControlState.targetKind === 'enemy') {
+        const e = serverEnemies[battleControlState.targetId];
+        return e ? { kind: 'enemy', id: battleControlState.targetId, ent: e } : null;
+    }
+    if (battleControlState.targetKind === 'ally') {
+        const a = serverAllies[battleControlState.targetId];
+        return a ? { kind: 'ally', id: battleControlState.targetId, ent: a } : null;
+    }
+    return null;
+}
+
+function getControlTargetWorldPoint() {
+    const rec = getControlledClientEntity();
+    const ctrlEnt = rec ? rec.ent : null;
+    const cx = ctrlEnt ? ((ctrlEnt.renderX ?? ctrlEnt.x) + (ctrlEnt.width || 48) * 0.5) : (ME.x + ME.width * 0.5);
+    const cy = ctrlEnt ? ((ctrlEnt.renderY ?? ctrlEnt.y) + (ctrlEnt.height || 48) * 0.5) : (ME.y + ME.height * 0.5);
+    if (WORLD.CAMERA.x !== null && WORLD.CAMERA.y !== null && WORLD.SYSTEM.viewScale > 0 && hasMouseMoved) {
+        return {
+            x: WORLD.CAMERA.x + (WORLD.INPUTS.mouseX / WORLD.SYSTEM.viewScale),
+            y: WORLD.CAMERA.y + (WORLD.INPUTS.mouseY / WORLD.SYSTEM.viewScale)
+        };
+    }
+    const ang = ctrlEnt ? (ME.angle || ctrlEnt.angle || 0) : (ME.angle || 0);
+    return {
+        x: cx + Math.sin(ang) * 320,
+        y: cy - Math.cos(ang) * 320
+    };
+}
+
+function sendBattleControlAction(action, isHoldRepeat = false) {
+    if (!battleControlState.active || !ws || ws.readyState !== WebSocket.OPEN) return;
+    const nowMs = performance.now();
+    if (isHoldRepeat && nowMs - lastBattleControlActionAt < 65) return;
+    lastBattleControlActionAt = nowMs;
+    ensureAudioContext();
+    const pt = getControlTargetWorldPoint();
+    const input = getInputState();
+    const roundedAngle = Math.round(ME.angle * 1000) / 1000;
+    lastSentAngle = roundedAngle;
+    lastInputSendTime = nowMs;
+    ws.send(JSON.stringify({
+        type: 'battle_control_action',
+        action,
+        angle: roundedAngle,
+        targetX: Math.round(pt.x * 100) / 100,
+        targetY: Math.round(pt.y * 100) / 100,
+        up: input.up,
+        down: input.down,
+        left: input.left,
+        right: input.right
+    }));
+}
+
+function exitBattleControl() {
+    if (!battleControlState.active) return;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'battle_mode_release' }));
+    }
+    resetBattleControlState();
+}
+
+function getFactionAccentHex(faction) {
+    if (faction === 'goodbot') return '#d84aff';
+    if (faction === 'mapbot') return '#a824ff';
+    if (faction === 'techbot') return '#2d9cff';
+    if (faction === 'factionless') return '#ffffff';
+    return '#f00000';
+}
+
+function updateBattleControlUI(nowMs) {
+    if (!battleControlBannerEl || !battleControlBarEl) return;
+    const active = Boolean(battleControlState.active && !inMainMenu && myId !== null);
+    if (inventoryLayerEl) {
+        inventoryLayerEl.classList.toggle('hidden', active);
+    }
+    battleControlBannerEl.classList.toggle('hidden', !active);
+    battleControlBarEl.classList.toggle('hidden', !active);
+    if (!active) return;
+
+    const unitLabel = battleControlState.unitType || battleControlState.name || 'Unit';
+    const bannerSig = `${unitLabel}|${battleControlState.faction}`;
+    if (bannerSig !== lastControlBannerSignature) {
+        lastControlBannerSignature = bannerSig;
+        if (battleControlNameEl) {
+            battleControlNameEl.textContent = `Controlling: ${unitLabel}`;
+            battleControlNameEl.style.color = getFactionAccentHex(battleControlState.faction);
+        }
+    }
+
+    const abilities = Array.isArray(battleControlState.abilities) ? battleControlState.abilities : [];
+    const barSig = `${battleControlState.targetKind}:${battleControlState.targetId}:${abilities.map((a) => `${a.action}:${a.key}:${a.label}`).join('|')}`;
+    if (barSig !== lastControlBarSignature) {
+        lastControlBarSignature = barSig;
+        battleControlBarEl.innerHTML = '';
+        for (let i = 0; i < abilities.length; i++) {
+            const ab = abilities[i];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'battle-ctrl-slot';
+            btn.dataset.ctrlAction = ab.action;
+
+            const keySpan = document.createElement('span');
+            keySpan.className = 'battle-ctrl-key';
+            keySpan.textContent = ab.key === 'SPACE' ? 'SPC' : ab.key;
+
+            const labelSpan = document.createElement('span');
+            labelSpan.className = 'battle-ctrl-label';
+            labelSpan.textContent = ab.label;
+
+            const cdDiv = document.createElement('div');
+            cdDiv.className = 'battle-ctrl-cd';
+            cdDiv.style.display = 'none';
+
+            btn.appendChild(keySpan);
+            btn.appendChild(labelSpan);
+            btn.appendChild(cdDiv);
+            btn.addEventListener('click', () => {
+                sendBattleControlAction(ab.action, false);
+            });
+            battleControlBarEl.appendChild(btn);
+        }
+    }
+
+    const elapsedSinceRecv = Math.max(0, nowMs - (battleControlState.receivedAt || nowMs));
+    const slotNodes = battleControlBarEl.children;
+    for (let i = 0; i < abilities.length && i < slotNodes.length; i++) {
+        const ab = abilities[i];
+        const btn = slotNodes[i];
+        btn.classList.toggle('active', Boolean(ab.active));
+        const remMs = Math.max(0, (ab.remMs || 0) - elapsedSinceRecv);
+        const onCd = remMs > 120;
+        btn.classList.toggle('on-cooldown', onCd);
+        const cdDiv = btn.querySelector('.battle-ctrl-cd');
+        if (cdDiv) {
+            if (onCd) {
+                cdDiv.style.display = 'flex';
+                cdDiv.textContent = remMs >= 1000 ? `${(remMs / 1000).toFixed(1)}s` : `${Math.ceil(remMs / 100) / 10}s`;
+            } else {
+                cdDiv.style.display = 'none';
+            }
+        }
+    }
+}
+
+function findHoveredControllableEntity(worldX, worldY) {
+    if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return null;
+
+    for (const id in serverEnemies) {
+        const e = serverEnemies[id];
+        const ek = e.kind || 'rarebot';
+        if ((ek !== 'mapbot' && ek !== 'purgation') || !e.airborne || (e.health !== undefined && e.health <= 0)) continue;
+        const ew = e.width || 48;
+        const eh = e.height || 48;
+        const es = Math.min(5, Math.max(0.25, e.scale || 1));
+        const jh = Math.max(0, Math.min(1.6, e.renderJumpHeight ?? e.jumpHeight ?? 0));
+        const airScale = es * (1 + jh * 0.36);
+        const cx = (e.renderX ?? e.x) + ew * 0.5;
+        const cy = (e.renderY ?? e.y) + eh * 0.5 - jh * 26;
+        const r = Math.max(24, ew * airScale * 0.55);
+        const dx = worldX - cx;
+        const dy = worldY - cy;
+        if (dx * dx + dy * dy <= r * r) return { targetKind: 'enemy', targetId: Number(id) };
+    }
+
+    for (const id in serverAllies) {
+        const a = serverAllies[id];
+        if (a.kind !== 'dropship' || (a.health !== undefined && a.health <= 0)) continue;
+        const aw = a.width || 224;
+        const ah = a.height || 224;
+        const as = Math.min(5, Math.max(0.25, a.scale || 1));
+        const cx = (a.renderX ?? a.x) + aw * 0.5;
+        const cy = (a.renderY ?? a.y) + ah * 0.5;
+        const r = Math.max(48, aw * as * 0.36);
+        const dx = worldX - cx;
+        const dy = worldY - cy;
+        if (dx * dx + dy * dy <= r * r) return { targetKind: 'ally', targetId: Number(id) };
+    }
+
+    for (const id in serverEnemies) {
+        const e = serverEnemies[id];
+        if ((e.kind || 'rarebot') !== 'dropship' || (e.health !== undefined && e.health <= 0)) continue;
+        const ew = e.width || 224;
+        const eh = e.height || 224;
+        const es = Math.min(5, Math.max(0.25, e.scale || 1));
+        const cx = (e.renderX ?? e.x) + ew * 0.5;
+        const cy = (e.renderY ?? e.y) + eh * 0.5;
+        const r = Math.max(48, ew * es * 0.36);
+        const dx = worldX - cx;
+        const dy = worldY - cy;
+        if (dx * dx + dy * dy <= r * r) return { targetKind: 'enemy', targetId: Number(id) };
+    }
+
+    for (const id in serverEnemies) {
+        const e = serverEnemies[id];
+        const ek = e.kind || 'rarebot';
+        if ((ek !== 'mapbot' && ek !== 'purgation') || e.airborne || (e.health !== undefined && e.health <= 0)) continue;
+        const ew = e.width || 48;
+        const eh = e.height || 48;
+        const es = Math.min(5, Math.max(0.25, e.scale || 1));
+        const cx = (e.renderX ?? e.x) + ew * 0.5;
+        const cy = (e.renderY ?? e.y) + eh * 0.5;
+        const r = Math.max(24, ew * es * 0.55);
+        const dx = worldX - cx;
+        const dy = worldY - cy;
+        if (dx * dx + dy * dy <= r * r) return { targetKind: 'enemy', targetId: Number(id) };
+    }
+
+    for (const id in serverAllies) {
+        const a = serverAllies[id];
+        if (a.kind === 'dropship' || (a.health !== undefined && a.health <= 0)) continue;
+        const aw = a.width || 48;
+        const ah = a.height || 48;
+        const as = Math.min(5, Math.max(0.25, a.scale || 1));
+        const cx = (a.renderX ?? a.x) + aw * 0.5;
+        const cy = (a.renderY ?? a.y) + ah * 0.5;
+        const r = Math.max(22, aw * as * 0.55);
+        const dx = worldX - cx;
+        const dy = worldY - cy;
+        if (dx * dx + dy * dy <= r * r) return { targetKind: 'ally', targetId: Number(id) };
+    }
+
+    for (const id in serverEnemies) {
+        const e = serverEnemies[id];
+        const ek = e.kind || 'rarebot';
+        if (ek === 'dropship' || ek === 'mapbot' || ek === 'purgation' || (e.health !== undefined && e.health <= 0)) continue;
+        const ew = e.width || 48;
+        const eh = e.height || 48;
+        const es = Math.min(5, Math.max(0.25, e.scale || 1));
+        const cx = (e.renderX ?? e.x) + ew * 0.5;
+        const cy = (e.renderY ?? e.y) + eh * 0.5;
+        const r = Math.max(22, ew * es * 0.55);
+        const dx = worldX - cx;
+        const dy = worldY - cy;
+        if (dx * dx + dy * dy <= r * r) return { targetKind: 'enemy', targetId: Number(id) };
+    }
+
+    return null;
+}
+
+function updateHoveredControllable() {
+    const canHover = isBattleModeOpen && isAdmin && isMouseOverCanvas && !inMainMenu && myId !== null && WORLD.CAMERA.x !== null && WORLD.CAMERA.y !== null && WORLD.SYSTEM.viewScale > 0 && !isSettingsOpen && !isWaveLeaderboardOpen && !isLeaveDialogOpen && !isSpectateDialogOpen && !isShopOpen && !isModDialogOpen && !isAdminPanelOpen && !isMapExpanded;
+    if (!canHover) {
+        hoveredControllable = null;
+        if (canvas && canvas.style.cursor) canvas.style.cursor = '';
+        return;
+    }
+    const worldX = WORLD.CAMERA.x + (WORLD.INPUTS.mouseX / WORLD.SYSTEM.viewScale);
+    const worldY = WORLD.CAMERA.y + (WORLD.INPUTS.mouseY / WORLD.SYSTEM.viewScale);
+    hoveredControllable = findHoveredControllableEntity(worldX, worldY);
+    if (canvas) {
+        canvas.style.cursor = hoveredControllable ? 'pointer' : '';
+    }
+}
+
+function isEntityMatchHover(kind, id) {
+    return Boolean(hoveredControllable && hoveredControllable.targetKind === kind && hoveredControllable.targetId === Number(id));
+}
+
+function ensureHoverHighlightCanvases(minSize) {
+    const targetSize = Math.min(1024, Math.max(360, Math.ceil(minSize)));
+    if (!hoverSpriteCanvas) {
+        hoverSpriteCanvas = document.createElement('canvas');
+        hoverSpriteCtx = hoverSpriteCanvas.getContext('2d');
+        hoverMaskCanvas = document.createElement('canvas');
+        hoverMaskCtx = hoverMaskCanvas.getContext('2d');
+    }
+    if (hoverSpriteCanvas.width < targetSize || hoverSpriteCanvas.height < targetSize) {
+        hoverSpriteCanvas.width = targetSize;
+        hoverSpriteCanvas.height = targetSize;
+        hoverMaskCanvas.width = targetSize;
+        hoverMaskCanvas.height = targetSize;
+    }
+}
+
+function drawEntityWithHoverHighlight(isHovered, x, y, width, height, angle, scale, label, faction, showHands, swingOffset, bars, spriteKind = null, weapon = 'hands', entityKey = null, nowMs = 0, armor = null) {
+    if (!isHovered) {
+        drawEntity(x, y, width, height, angle, scale, label, faction, showHands, swingOffset, bars, spriteKind, weapon, entityKey, nowMs, armor);
+        return;
+    }
+    const sW = width * scale;
+    const sH = height * scale;
+    const boxSize = Math.min(1024, Math.max(360, Math.ceil(Math.max(sW, sH) * 2.4)));
+    ensureHoverHighlightCanvases(boxSize);
+    const cw = hoverSpriteCanvas.width;
+    const ch = hoverSpriteCanvas.height;
+    const halfW = cw * 0.5;
+    const halfH = ch * 0.5;
+
+    hoverSpriteCtx.setTransform(1, 0, 0, 1, 0, 0);
+    hoverSpriteCtx.clearRect(0, 0, cw, ch);
+
+    const prevCtx = ctx;
+    try {
+        ctx = hoverSpriteCtx;
+        drawEntity(halfW, halfH, width, height, angle, scale, null, faction, showHands, swingOffset, null, spriteKind, weapon, entityKey, nowMs, armor);
+    } finally {
+        ctx = prevCtx;
+    }
+
+    hoverSpriteCtx.save();
+    hoverSpriteCtx.globalCompositeOperation = 'source-atop';
+    hoverSpriteCtx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    hoverSpriteCtx.fillRect(0, 0, cw, ch);
+    hoverSpriteCtx.restore();
+
+    hoverMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
+    hoverMaskCtx.clearRect(0, 0, cw, ch);
+    hoverMaskCtx.save();
+    hoverMaskCtx.globalCompositeOperation = 'source-over';
+    hoverMaskCtx.drawImage(hoverSpriteCanvas, 0, 0);
+    hoverMaskCtx.globalCompositeOperation = 'source-in';
+    hoverMaskCtx.fillStyle = '#ffffff';
+    hoverMaskCtx.fillRect(0, 0, cw, ch);
+    hoverMaskCtx.restore();
+
+    const outlineRadius = 2.8;
+    const outlineSteps = 12;
+    const drawBaseX = x - halfW;
+    const drawBaseY = y - halfH;
+    for (let i = 0; i < outlineSteps; i++) {
+        const a = (i / outlineSteps) * Math.PI * 2;
+        ctx.drawImage(hoverMaskCanvas, drawBaseX + Math.cos(a) * outlineRadius, drawBaseY + Math.sin(a) * outlineRadius);
+    }
+    ctx.drawImage(hoverSpriteCanvas, drawBaseX, drawBaseY);
+
+    if (label) {
+        drawEntityLabel(x, y, sH, label, faction);
+    }
+    if (bars) {
+        drawSubtleBars(x, y + sH / 2 + 6, bars.health, bars.maxHealth, bars.energy, bars.maxEnergy);
+    }
 }
 
 function drawBattleTilePreview(camX, camY, nowMs) {
@@ -3745,8 +4162,9 @@ function playSpatialSound(key, wx, wy, options = null) {
     const ctxAudio = ensureAudioContext();
     if (!ctxAudio) return;
 
-    const lx = myId !== null ? (ME.x + ME.width / 2) : ((WORLD.CAMERA.x || 0) + WORLD.CAMERA.width / 2);
-    const ly = myId !== null ? (ME.y + ME.height / 2) : ((WORLD.CAMERA.y || 0) + WORLD.CAMERA.height / 2);
+    const lp = getAudioListenerPos();
+    const lx = lp.x;
+    const ly = lp.y;
     const maxHearDist = (key === 'mapbotCoreBlast' || key === 'gloryKill') ? 1550 : 1080;
     let dist = 0;
     if (typeof wx === 'number' && typeof wy === 'number') {
@@ -3878,8 +4296,9 @@ function playMapbotBlasterChargeSound(id, wx, wy, durationMs = 1250) {
     const ctxAudio = ensureAudioContext();
     if (!ctxAudio) return;
 
-    const lx = myId !== null ? (ME.x + ME.width / 2) : ((WORLD.CAMERA.x || 0) + WORLD.CAMERA.width / 2);
-    const ly = myId !== null ? (ME.y + ME.height / 2) : ((WORLD.CAMERA.y || 0) + WORLD.CAMERA.height / 2);
+    const lp = getAudioListenerPos();
+    const lx = lp.x;
+    const ly = lp.y;
     const maxHearDist = 1350;
     let dist = 0;
     if (typeof wx === 'number' && typeof wy === 'number') {
@@ -4111,8 +4530,9 @@ function updateMapbotThemeAudio() {
     let hasLivingMapbot = false;
 
     if (!inMainMenu && myId !== null) {
-        const lx = ME.x + ME.width / 2;
-        const ly = ME.y + ME.height / 2;
+        const lp = getAudioListenerPos();
+        const lx = lp.x;
+        const ly = lp.y;
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
             if (!e || (e.kind || 'rarebot') !== 'mapbot' || (e.health ?? 0) <= 0) continue;
@@ -4305,8 +4725,9 @@ function updatePurgationThemeAudio() {
     let hasLivingPurgation = false;
 
     if (!inMainMenu && myId !== null) {
-        const lx = ME.x + ME.width / 2;
-        const ly = ME.y + ME.height / 2;
+        const lp = getAudioListenerPos();
+        const lx = lp.x;
+        const ly = lp.y;
         for (const id in serverEnemies) {
             const e = serverEnemies[id];
             if (!e || (e.kind || 'rarebot') !== 'purgation' || (e.health ?? 0) <= 0) continue;
@@ -4715,10 +5136,13 @@ function getSpriteSize(spr) {
 }
 
 function updateStatsUI() {
-    const maxH = Math.max(1, Number(ME.maxHealth) || 1000);
-    const maxE = Math.max(1, Number(ME.maxEnergy) || 255);
-    const roundedHealth = Math.max(0, Math.min(maxH, Math.round(ME.health)));
-    const roundedEnergy = Math.max(0, Math.min(maxE, Math.ceil(ME.energy)));
+    const useCtrl = Boolean(battleControlState.active);
+    const maxH = Math.max(1, Number(useCtrl ? battleControlState.maxHealth : ME.maxHealth) || 1000);
+    const maxE = Math.max(1, Number(useCtrl ? battleControlState.maxEnergy : ME.maxEnergy) || 255);
+    const rawH = useCtrl ? battleControlState.health : ME.health;
+    const rawE = useCtrl ? battleControlState.energy : ME.energy;
+    const roundedHealth = Math.max(0, Math.min(maxH, Math.round(rawH)));
+    const roundedEnergy = Math.max(0, Math.min(maxE, Math.ceil(rawE)));
     const currentScraps = Math.max(0, Math.floor(Number(ME.scraps) || 0));
 
     if (roundedHealth !== lastRenderedHealth || maxH !== lastRenderedMaxHealth) {
@@ -5084,7 +5508,7 @@ function sendInput(force = false) {
     lastSentAngle = roundedAngle;
     lastInputSendTime = now;
 
-    ws.send(JSON.stringify({
+    const payload = {
         type: 'input',
         up: input.up,
         down: input.down,
@@ -5092,7 +5516,13 @@ function sendInput(force = false) {
         right: input.right,
         sprint: input.sprint,
         angle: roundedAngle
-    }));
+    };
+    if (battleControlState.active) {
+        const pt = getControlTargetWorldPoint();
+        payload.targetX = Math.round(pt.x * 100) / 100;
+        payload.targetY = Math.round(pt.y * 100) / 100;
+    }
+    ws.send(JSON.stringify(payload));
 }
 
 function update(dt) {
@@ -5198,17 +5628,24 @@ function update(dt) {
             }
         }
     }
+    const ctrlRec = getControlledClientEntity();
+    const ctrlEnt = ctrlRec ? ctrlRec.ent : null;
+
     if (!meLockedByGloryKill) {
         const smX = WORLD.INPUTS.mouseX / WORLD.SYSTEM.viewScale;
         const smY = WORLD.INPUTS.mouseY / WORLD.SYSTEM.viewScale;
-        const psX = ME.x - (WORLD.CAMERA.x || 0) + ME.width / 2;
-        const psY = ME.y - (WORLD.CAMERA.y || 0) + ME.height / 2;
+        const focusX = ctrlEnt ? ((ctrlEnt.renderX ?? ctrlEnt.x) + (ctrlEnt.width || 48) / 2) : (ME.x + ME.width / 2);
+        const focusY = ctrlEnt ? ((ctrlEnt.renderY ?? ctrlEnt.y) + (ctrlEnt.height || 48) / 2) : (ME.y + ME.height / 2);
+        const psX = focusX - (WORLD.CAMERA.x || 0);
+        const psY = focusY - (WORLD.CAMERA.y || 0);
         const mouseAngle = Math.atan2(smY - psY, smX - psX);
         ME.angle = mouseAngle + (Math.PI / 2);
     }
 
-    const targetCamX = ME.x + ME.width / 2 - WORLD.CAMERA.width / 2;
-    const targetCamY = ME.y + ME.height / 2 - WORLD.CAMERA.height / 2;
+    const focusCamX = ctrlEnt ? ((ctrlEnt.renderX ?? ctrlEnt.x) + (ctrlEnt.width || 48) / 2) : (ME.x + ME.width / 2);
+    const focusCamY = ctrlEnt ? ((ctrlEnt.renderY ?? ctrlEnt.y) + (ctrlEnt.height || 48) / 2) : (ME.y + ME.height / 2);
+    const targetCamX = focusCamX - WORLD.CAMERA.width / 2;
+    const targetCamY = focusCamY - WORLD.CAMERA.height / 2;
     if (WORLD.CAMERA.x === null || isNaN(WORLD.CAMERA.x) || !isFinite(WORLD.CAMERA.x)) {
         WORLD.CAMERA.x = targetCamX;
         WORLD.CAMERA.y = targetCamY;
@@ -5961,8 +6398,16 @@ function update(dt) {
         }
     }
 
+    if (battleControlState.active) {
+        updateBattleControlUI(nowMs);
+    }
+
     if ((isAttackHeld || (isBeamerEquipped && isBeamerActive)) && !inMainMenu && myId !== null && !isSettingsOpen && !isWaveLeaderboardOpen && !isLeaveDialogOpen && !isShopOpen && !isModDialogOpen && !isAdminPanelOpen && !isMapExpanded && document.activeElement !== chatInput && (!tokenInput || document.activeElement !== tokenInput)) {
-        triggerAttack(true);
+        if (battleControlState.active) {
+            if (isAttackHeld) sendBattleControlAction('primary', true);
+        } else {
+            triggerAttack(true);
+        }
     }
 
     if (SETTINGS.cameraShake && camShakeTrauma > 0.001) {
@@ -9249,6 +9694,7 @@ function render() {
             ctx.globalAlpha = 1;
         }
 
+        updateHoveredControllable();
         pendingEntityLabels.length = 0;
 
         for (const id in serverEnemies) {
@@ -9288,7 +9734,7 @@ function render() {
                 energy: e.energy ?? defMaxE,
                 maxEnergy: e.maxEnergy ?? defMaxE
             } : null;
-            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, eKind !== 'sacrifice', getSwingOffset(key, nowMs), bars, eKind, eWeapon, key, nowMs, e.armor || ((eKind === 'rarebot3' || eKind === 'rarebot4' || eKind === 'elite' || eKind === 'elite2') ? 'rarebot-armor' : null));
+            drawEntityWithHoverHighlight(isEntityMatchHover('enemy', id), eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, eKind !== 'sacrifice', getSwingOffset(key, nowMs), bars, eKind, eWeapon, key, nowMs, e.armor || ((eKind === 'rarebot3' || eKind === 'rarebot4' || eKind === 'elite' || eKind === 'elite2') ? 'rarebot-armor' : null));
             if (!eInTree && eLabel) {
                 pendingEntityLabels.push({ x: eRX, y: eRY, sH: eh * es, label: eLabel, faction: eFaction });
             }
@@ -9328,7 +9774,7 @@ function render() {
                 energy: a.energy ?? 255,
                 maxEnergy: a.maxEnergy ?? 255
             } : null;
-            drawEntity(aRX, aRY, aw, ah, a.renderAngle ?? 0, as, null, aFaction, true, getSwingOffset(key, nowMs), bars, aKind, a.weapon || 'hands', key, nowMs, a.armor || (a.weapon === 'goodbot-assault-laser' ? 'goodbot-armor' : null));
+            drawEntityWithHoverHighlight(isEntityMatchHover('ally', id), aRX, aRY, aw, ah, a.renderAngle ?? 0, as, null, aFaction, true, getSwingOffset(key, nowMs), bars, aKind, a.weapon || 'hands', key, nowMs, a.armor || (a.weapon === 'goodbot-assault-laser' ? 'goodbot-armor' : null));
             if (!aInTree) {
                 pendingEntityLabels.push({ x: aRX, y: aRY, sH: ah * as, label: a.name || 'Goodbot', faction: aFaction });
             }
@@ -9411,7 +9857,7 @@ function render() {
                 energy: e.energy ?? defMaxE,
                 maxEnergy: e.maxEnergy ?? defMaxE
             } : null;
-            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, true, getSwingOffset(key, nowMs), bars, isPurg ? 'purgation' : 'mapbot', eWeapon, key, nowMs, e.armor || null);
+            drawEntityWithHoverHighlight(isEntityMatchHover('enemy', id), eRX, eRY, ew, eh, e.renderAngle ?? 0, es, null, eFaction, true, getSwingOffset(key, nowMs), bars, isPurg ? 'purgation' : 'mapbot', eWeapon, key, nowMs, e.armor || null);
             if (!eInTree && eLabel) {
                 pendingEntityLabels.push({ x: eRX, y: eRY, sH: eh * es, label: eLabel, faction: eFaction });
             }
@@ -9508,7 +9954,7 @@ function render() {
             if (eRX < -cullPad || eRX > camW + cullPad || eRY < -cullPad || eRY > camH + cullPad) continue;
             const es = Math.min(5, Math.max(0.25, e.scale || 1));
             const key = `enemy:${id}`;
-            drawEntity(eRX, eRY, ew, eh, e.renderAngle ?? 0, es, e.name || 'Rarebot Dropship', e.faction || 'rarebot', false, 0, null, 'dropship-rarebot', 'none', key, nowMs);
+            drawEntityWithHoverHighlight(isEntityMatchHover('enemy', id), eRX, eRY, ew, eh, e.renderAngle ?? 0, es, e.name || 'Rarebot Dropship', e.faction || 'rarebot', false, 0, null, 'dropship-rarebot', 'none', key, nowMs);
         }
 
         for (const id in serverAllies) {
@@ -9521,7 +9967,7 @@ function render() {
             if (aRX < -cullPad || aRX > camW + cullPad || aRY < -cullPad || aRY > camH + cullPad) continue;
             const as = Math.min(5, Math.max(0.25, a.scale || 1));
             const key = `ally:${id}`;
-            drawEntity(aRX, aRY, aw, ah, a.renderAngle ?? 0, as, a.name || 'Goodbot Dropship', a.faction || 'goodbot', false, 0, null, 'dropship-goodbot', 'none', key, nowMs);
+            drawEntityWithHoverHighlight(isEntityMatchHover('ally', id), aRX, aRY, aw, ah, a.renderAngle ?? 0, as, a.name || 'Goodbot Dropship', a.faction || 'goodbot', false, 0, null, 'dropship-goodbot', 'none', key, nowMs);
         }
 
         drawBattleTilePreview(camX, camY, nowMs);
@@ -9560,7 +10006,7 @@ function render() {
             ctx.ellipse(eRX, eRY + 8, ew * 0.48 * Math.max(0.65, 1 - jh * 0.14), eh * 0.28 * Math.max(0.65, 1 - jh * 0.14), 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
-            drawEntity(eRX, airY, ew, eh, e.renderAngle ?? 0, airScale, null, eFaction, true, getSwingOffset(key, nowMs), bars, isPurg ? 'purgation' : 'mapbot', eWeapon, key, nowMs, e.armor || null);
+            drawEntityWithHoverHighlight(isEntityMatchHover('enemy', id), eRX, airY, ew, eh, e.renderAngle ?? 0, airScale, null, eFaction, true, getSwingOffset(key, nowMs), bars, isPurg ? 'purgation' : 'mapbot', eWeapon, key, nowMs, e.armor || null);
             if (eLabel) {
                 drawEntityLabel(eRX, airY, eh * airScale, eLabel, eFaction);
             }
@@ -10491,6 +10937,32 @@ async function connectToServer() {
             return;
         }
 
+        if (data.type === 'battle_control_state') {
+            if (data.active) {
+                battleControlState = {
+                    active: true,
+                    targetKind: data.targetKind || 'enemy',
+                    targetId: Number.isInteger(data.targetId) ? data.targetId : Number(data.targetId),
+                    entityKind: data.entityKind || null,
+                    name: typeof data.name === 'string' ? data.name : 'Unit',
+                    unitType: typeof data.unitType === 'string' ? data.unitType : '',
+                    faction: typeof data.faction === 'string' ? data.faction : 'rarebot',
+                    weapon: typeof data.weapon === 'string' ? data.weapon : 'hands',
+                    health: Number(data.health) || 0,
+                    maxHealth: Math.max(1, Number(data.maxHealth) || 1),
+                    energy: Number(data.energy) || 0,
+                    maxEnergy: Math.max(1, Number(data.maxEnergy) || 1),
+                    abilities: Array.isArray(data.abilities) ? data.abilities : [],
+                    receivedAt: performance.now()
+                };
+                updateBattleControlUI(battleControlState.receivedAt);
+                updateStatsUI();
+            } else {
+                resetBattleControlState();
+            }
+            return;
+        }
+
         if (data.type === 'battle_mode_error') {
             showBattleHint(typeof data.message === 'string' && data.message ? data.message : 'Battle Mode action unavailable.', true);
             return;
@@ -10632,17 +11104,24 @@ async function connectToServer() {
         if (data.type === 'player_dash') {
             const nowMs = performance.now();
             const dur = Math.max(80, Number(data.durationMs) || 160);
-            if (data.id === myId) {
+            const dKind = data.kind || 'player';
+            if (dKind === 'player' && data.id === myId) {
                 if (nowMs - lastLocalDashAt >= 250) {
                     ME.dashUntil = nowMs + dur;
                     ME._dashAfterimageAccum = 0.02;
                     playSpatialSound('dash', Number(data.x) || (ME.x + ME.width * 0.5), Number(data.y) || (ME.y + ME.height * 0.5), { force: true });
                 }
-            } else if (serverPlayers[data.id]) {
-                const sp = serverPlayers[data.id];
-                sp.dashUntil = nowMs + dur;
-                sp._dashAfterimageAccum = 0.02;
-                playSpatialSound('dash', Number(data.x) || ((sp.renderX ?? sp.x) + (sp.width || 48) * 0.5), Number(data.y) || ((sp.renderY ?? sp.y) + (sp.height || 48) * 0.5));
+            } else {
+                const targetEnt = dKind === 'enemy' ? serverEnemies[data.id] : (dKind === 'ally' ? serverAllies[data.id] : serverPlayers[data.id]);
+                if (targetEnt) {
+                    targetEnt.dashUntil = nowMs + dur;
+                    targetEnt._dashAfterimageAccum = 0.02;
+                    const sx = Number(data.x) || ((targetEnt.renderX ?? targetEnt.x) + (targetEnt.width || 48) * 0.5);
+                    const sy = Number(data.y) || ((targetEnt.renderY ?? targetEnt.y) + (targetEnt.height || 48) * 0.5);
+                    playSpatialSound('dash', sx, sy, battleControlState.active && battleControlState.targetKind === dKind && battleControlState.targetId === Number(data.id) ? { force: true } : null);
+                } else if (typeof data.x === 'number' && typeof data.y === 'number') {
+                    playSpatialSound('dash', data.x, data.y);
+                }
             }
             return;
         }
@@ -11797,7 +12276,7 @@ async function connectToServer() {
                         existing.idleSprint = Boolean(incoming.idleSprint);
                         existing.width = incoming.width || existing.width || defSize;
                         existing.height = incoming.height || existing.height || defSize;
-                        existing.name = incoming.name !== undefined ? incoming.name : existing.name;
+                        existing.name = incoming.name !== undefined ? incoming.name : null;
                         existing.kind = eKind;
                         existing.faction = eFaction;
                         existing.weapon = incoming.weapon || (isPurgation ? 'purgation-claws' : (isMapbot ? 'mapbot-claws' : 'hands'));
@@ -11891,7 +12370,7 @@ async function connectToServer() {
                         existing.height = incoming.height || existing.height || aDefSize;
                         existing.kind = aKind;
                         existing.faction = aFaction;
-                        existing.name = incoming.name || existing.name || (aKind === 'dropship' ? 'Goodbot Dropship' : 'Goodbot');
+                        existing.name = incoming.name || (aKind === 'dropship' ? 'Goodbot Dropship' : 'Goodbot');
                         existing.weapon = incoming.weapon || 'hands';
                         existing.armor = incoming.armor || null;
                         existing.health = incoming.health ?? existing.health;
@@ -12282,6 +12761,11 @@ window.addEventListener('keydown', e => {
         }
         return;
     }
+    if (battleControlState.active && e.key === 'Escape') {
+        e.preventDefault();
+        exitBattleControl();
+        return;
+    }
     if (isBattleModeOpen && e.key === 'Escape') {
         e.preventDefault();
         closeBattleMode();
@@ -12341,7 +12825,11 @@ window.addEventListener('keydown', e => {
         if (!inMainMenu && myId !== null) {
             e.preventDefault();
             if (!e.repeat) {
-                triggerDash();
+                if (battleControlState.active) {
+                    sendBattleControlAction('space', false);
+                } else {
+                    triggerDash();
+                }
             }
         }
         return;
@@ -12367,11 +12855,19 @@ window.addEventListener('keydown', e => {
     }
     if (e.key.toLowerCase() === 'q' && !inMainMenu && myId !== null) {
         e.preventDefault();
-        triggerShove();
+        if (battleControlState.active) {
+            sendBattleControlAction('q', false);
+        } else {
+            triggerShove();
+        }
         return;
     }
     if (e.key.toLowerCase() === 'r' && !inMainMenu && myId !== null) {
         e.preventDefault();
+        if (battleControlState.active) {
+            sendBattleControlAction('r', false);
+            return;
+        }
         if (isBattleModeOpen && battleSelectedEntity) {
             setBattleRotation(battleRotationDeg + (e.shiftKey ? -45 : 45));
             return;
@@ -12381,11 +12877,19 @@ window.addEventListener('keydown', e => {
     }
     if (e.key.toLowerCase() === 'f' && !inMainMenu && myId !== null) {
         e.preventDefault();
-        triggerAbility(false);
+        if (battleControlState.active) {
+            sendBattleControlAction('f', false);
+        } else {
+            triggerAbility(false);
+        }
         return;
     }
     if (e.key >= '1' && e.key <= '5' && !inMainMenu) {
-        selectSlot(Number(e.key) - 1);
+        if (battleControlState.active) {
+            sendBattleControlAction(`slot${e.key}`, false);
+        } else {
+            selectSlot(Number(e.key) - 1);
+        }
         return;
     }
     const key = e.key.toLowerCase();
@@ -12411,6 +12915,7 @@ window.addEventListener('mousemove', e => {
     hasMouseMoved = true;
     WORLD.INPUTS.mouseX = e.clientX;
     WORLD.INPUTS.mouseY = e.clientY;
+    isMouseOverCanvas = e.target === canvas;
     if (isBattleModeOpen && battleSelectedEntity && e.target === canvas) {
         updateBattleHoveredTile(e.clientX, e.clientY);
     } else if (battleHoveredTile) {
@@ -12667,6 +13172,21 @@ window.addEventListener('mousedown', (e) => {
     if (inMainMenu || myId === null || isSettingsOpen || isWaveLeaderboardOpen || isLeaveDialogOpen || isSpectateDialogOpen || isShopOpen || isModDialogOpen || isAdminPanelOpen || isMapExpanded) return;
     if (document.activeElement === chatInput || (tokenInput && document.activeElement === tokenInput) || (adminSpawnCountInput && document.activeElement === adminSpawnCountInput) || isBattleInputFocused()) return;
     if (e.target !== canvas) return;
+    if (e.button === 1 && isBattleModeOpen && isAdmin && WORLD.CAMERA.x !== null && WORLD.CAMERA.y !== null && WORLD.SYSTEM.viewScale > 0) {
+        e.preventDefault();
+        const worldX = WORLD.CAMERA.x + (e.clientX / WORLD.SYSTEM.viewScale);
+        const worldY = WORLD.CAMERA.y + (e.clientY / WORLD.SYSTEM.viewScale);
+        const picked = findHoveredControllableEntity(worldX, worldY);
+        if (picked && ws && ws.readyState === WebSocket.OPEN) {
+            deselectBattleEntity();
+            ws.send(JSON.stringify({
+                type: 'battle_mode_control',
+                targetKind: picked.targetKind,
+                targetId: picked.targetId
+            }));
+        }
+        return;
+    }
     if (isBattleModeOpen && battleSelectedEntity) {
         if (e.button === 2) {
             deselectBattleEntity();
@@ -12693,6 +13213,13 @@ window.addEventListener('mousedown', (e) => {
             return;
         }
     }
+    if (battleControlState.active) {
+        if (e.button === 0) {
+            isAttackHeld = true;
+            sendBattleControlAction('primary', false);
+        }
+        return;
+    }
     if (e.button === 2) {
         triggerAbility(false);
         return;
@@ -12715,6 +13242,12 @@ window.addEventListener('mousedown', (e) => {
     triggerAttack();
 });
 
+window.addEventListener('auxclick', (e) => {
+    if (e.button === 1 && isBattleModeOpen && e.target === canvas) {
+        e.preventDefault();
+    }
+});
+
 window.addEventListener('mouseup', (e) => {
     if (e.button === 0) {
         isAttackHeld = false;
@@ -12726,6 +13259,11 @@ window.addEventListener('keydown', () => {
 }, { passive: true });
 
 window.addEventListener('DOMContentLoaded', () => {
+    if (battleControlExitBtn) {
+        battleControlExitBtn.addEventListener('click', () => {
+            exitBattleControl();
+        });
+    }
     try {
         const savedName = localStorage.getItem('playerName');
         if (savedName && nameInput) nameInput.value = savedName;
