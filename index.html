@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Viga&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
@@ -147,6 +147,11 @@
                     <div id="armor-slot" aria-label="Armor"></div>
                 </div>
             </div>
+            <div id="battle-control-banner" class="hidden" aria-live="polite">
+                <span id="battle-control-name">Controlling: Unit</span>
+                <button id="battle-control-exit-btn" type="button">Exit (ESC)</button>
+            </div>
+            <div id="battle-control-bar" class="hidden" aria-label="Controlled entity abilities"></div>
             <div id="stats-layer">
                 <div id="scraps-counter">Scraps: <span id="scraps-value">0</span></div>
                 <div class="bar-container"><div class="bar-fill" id="health-fill"></div><span class="bar-value" id="health-value">1000</span></div>
@@ -482,6 +487,6 @@
         </div>
     </div>
 
-    <script src="game.js?v=18"></script>
+    <script src="game.js?v=20"></script>
 </body>
 </html>
